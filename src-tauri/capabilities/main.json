@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main-window",
+  "description": "Trusted application workspace. Imported presentation content is served on a separate origin and has no matching Tauri capability.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "dialog:allow-open",
+    "core:webview:allow-create-webview-window"
+  ]
+}

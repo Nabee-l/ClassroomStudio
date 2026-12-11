@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Reveal Compatibility Fixture</title>
+    <link rel="stylesheet" href="./assets/deck.css" />
+    <script src="./assets/reveal-fixture.js"></script>
+  </head>
+  <body>
+    <main class="reveal">
+      <div class="slides">
+        <section class="slide">
+          <img class="mark" src="./assets/classroom.svg" alt="Classroom mark" />
+          <h1>Reveal-style local deck</h1>
+          <p>This fixture checks a familiar <code>.reveal .slides section</code> structure.</p>
+          <button id="interaction">Test JavaScript interaction</button>
+          <output id="interaction-result">Not clicked</output>
+        </section>
+        <section class="slide">
+          <h2>Second framework slide</h2>
+          <p>Use the teacher toolbar or arrow keys to change slides.</p>
+        </section>
+      </div>
+    </main>
+    <script>
+      document.querySelector('#interaction').addEventListener('click', () => {
+        document.querySelector('#interaction-result').textContent = 'Interaction ran';
+      });
+    </script>
+  </body>
+</html>
