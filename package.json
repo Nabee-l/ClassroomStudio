@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test:visual": "node --test tests/visual-editor-interactions.test.mjs",
+    "test:geometry": "node --test tests/geometry-instruments.test.mjs",
     "tauri": "tauri"
   },
   "dependencies": {

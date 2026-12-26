@@ -2,7 +2,7 @@
 
 ## Current Milestone Status
 
-Milestones 1, 2, 3.1–3.4, and 5 have been manually verified and accepted by the user. Milestone 4's manual acceptance and animation performance gate remain pending, as does the Milestone 3 exit review and its presentation performance comparison. Comparative resource benchmarks remain a release requirement; no layout has been selected as the measured winner.
+Milestones 1, 2, 3.1–3.4, 5, and 6 (Phases 6.1 and 6.2) have been manually verified and accepted by the user. Milestone 4's manual acceptance and animation performance gate remain pending, as does the Milestone 3 exit review and its presentation performance comparison. Comparative resource benchmarks remain a release requirement; no layout has been selected as the measured winner.
 
 ## Milestone 1 — Desktop Foundation and HTML Rendering
 
@@ -82,27 +82,30 @@ Each subphase is independently testable. After implementation of a subphase, sto
 
 ## Milestone 6 — Geometry Instruments and Precision Tools
 
-Implement Milestone 6 in two phases. After each phase, provide build/test results and the manual checklist, then stop for the user's manual verification and approval. Do not begin Phase 6.2 before Phase 6.1 is approved.
+- **Status:** Phase 6.1 and Phase 6.2 manually verified and accepted by the user. Milestone 6 is complete.
+Implement Milestone 6 in two phases. After each phase, provide build/test results and the manual checklist, then stop for the user's manual verification and approval before proceeding.
 
 ### Phase 6.1 — Geometry Foundation and Physical Instruments
 
 - Add a trusted SVG instrument layer to the existing `AnnotationLayer`. Reuse its slide-relative coordinates, pointer handling, annotation/interaction modes, and per-slide identity. Do not create a second annotation engine or expose app APIs to the deck iframe.
 - Add temporary instrument state for placement, movement, rotation, active instrument, and compass radius. Temporary instruments must not be saved as annotations.
-- Implement the ruler and both set squares (45°, 30°/60°) with placement, movement, rotation, edge alignment, and committed straight-line drawing.
-- Implement the protractor with degree markings, move/rotate, live angle feedback, and committed angle/arc drawing.
-- Implement the compass with center/radius placement and adjustment, plus complete-circle and partial-arc drawing.
-- Extend the persistent annotation schema with validated geometry marks. Keep existing saved annotation documents readable; commit geometry through the current per-slide storage, undo, and redo flow. Do not change imported HTML/CSS/JavaScript.
+- Implement a long ruler with opposite-endpoint-anchored resizing, both-edge drawing, numerical orientation entry, cm/mm markings, live/final cm length labels, and touch-sized controls.
+- Implement exact-angle-preserving corner resizing for both set squares, dedicated rotation controls, numerical orientation entry, degree markings, and all-edge drawing.
+- Implement adjustable 180°/360° protractors with preserved center/position on form change, a live angle knob/number field, and separate Angle, Arc, and Sector operations with degree labels.
+- Implement a two-leg compass with a fixed center, separate radius adjustment and pencil-tip drawing controls, dedicated rotation, live cm radius, and circle/partial-arc drawing.
+- Use a consistent virtual scale of 40 slide CSS coordinate units per cm (4 per mm), independent of zoom and presentation session; this is a display scale, not physical calibration.
+- Extend the persistent annotation schema with validated sectors and explicitly unit-tagged measurements. Keep existing saved annotation documents readable; commit geometry through the current per-slide storage, undo, and redo flow. Do not change imported HTML/CSS/JavaScript.
 - Render only in response to input or relevant viewport changes. Release pointer capture and listeners on completion, cancellation, slide change, and mode exit. A stationary instrument must not keep an animation loop running.
 - **Automated checks and build:** add focused geometry and schema tests for coordinate conversion, placement/rotation math, geometry serialization and validation, legacy-document loading, and undo/redo integration. Run relevant existing tests and the production build.
 - **Manual acceptance:** follow [Milestone 6 manual test guide](MILESTONE_6_MANUAL_TEST_GUIDE.md), Phase 6.1. Test all four instruments with mouse, touch, and supported stylus at multiple zoom levels; verify movement, rotation, edge drawing, protractor feedback, compass radius and arcs, fullscreen/windowed use, slide-specific persistence, and undo/redo.
-- **Phase gate:** verify iframe isolation and existing annotation behavior. Profile CPU/GPU, frame pacing, missed refreshes, and input latency with instruments visible and active, and confirm stationary instruments do not cause continuous work. Compare against the same-device baseline and report measurement variability. Stop for user approval before Phase 6.2.
+- **Phase gate:** verify iframe isolation and existing annotation behavior. Profile CPU/GPU, frame pacing, missed refreshes, and input latency with instruments visible and active, and confirm stationary instruments do not cause continuous work. Compare against the same-device baseline and report measurement variability. **Satisfied by manual acceptance.**
 
 ### Phase 6.2 — Precision Tools, Measurements, and Milestone Hardening
 
-- Add an optional grid drawn only in the trusted annotation layer, with show/hide and configurable slide-coordinate spacing.
-- Add independently configurable grid, common-angle, and geometry-point snapping. Document the snap priority and tie-breaking behavior before implementation so snapping is predictable.
-- Add uncluttered alignment guides and appropriate endpoint, midpoint, center, and intersection alignment/snapping.
-- Add dimension lines, distance values, angle markers and degree labels, measurement annotations, arcs, and construction guides. Keep measurement previews temporary until explicitly committed; persist committed marks through the same validated per-slide schema, undo, and redo flow. Measurements use slide-local CSS units unless a separately approved calibration establishes physical units.
+- Add an optional grid drawn only in the trusted annotation layer, with show/hide and configurable slide-coordinate spacing (0.5, 1, 2, 3, or 5 cm).
+- Add independent grid, 15-degree, and geometry-point snapping. Priority is: nearest geometry point within 12 screen pixels; otherwise angle snap when enabled; otherwise grid snap when enabled. Apply tie-breaking to choose the nearest candidate.
+- Add uncluttered temporary alignment guides and endpoint, midpoint, center, and finite-line intersection snapping.
+- Add dimension lines, distance values, angle markers and degree labels, measurement annotations, arcs, and construction guides. Keep measurement previews temporary until explicitly committed; persist committed marks through the same validated per-slide schema, undo, and redo flow. Display distances as cm/mm and angles in degrees without a visible “virtual” prefix; keep the fixed non-calibrated scale and mathematical angle values unchanged by zoom.
 - Verify all instruments and precision tools together with mouse, touch, and supported stylus at different zoom levels, in fullscreen and windowed presentation. Check existing annotation compatibility, persistence across navigation/reopen, and that grid/guides never alter imported presentation content.
 - **Automated checks and build:** add focused tests for grid/snap behavior, geometry-point matching, measurement math, committed versus temporary state, storage validation, and undo/redo. Run the relevant suite and production build.
 - **Acceptance and performance gate:** run the complete manual guide, verify iframe isolation, and evaluate CPU/GPU utilization, input latency, frame pacing, and missed refresh intervals with the tools visible, stationary, and active. Compare measurements to the same-device baseline and explain regressions beyond measurement variability. Do not accept Milestone 6 until the user has manually verified Phase 6.2 and approved it.
@@ -110,8 +113,12 @@ Implement Milestone 6 in two phases. After each phase, provide build/test result
 
 ## Milestone 7 — Reliability and Distribution
 
-- Add autosave, recovery, performance optimization, and Windows installer/runtime checks.
-- **Acceptance:** recover interrupted work; install and launch on supported clean Windows devices; provide helpful handling for missing WebView2; complete a 60-minute presentation soak without unexplained sustained memory growth.
+- **Status:** Recovery and presentation-return behavior were manually verified by the user. The release build successfully downloaded and hash-validated NSIS 3.13 plus Tauri's NSIS utilities and produced `src-tauri/target/release/bundle/nsis/Classroom Presenter_0.1.0_x64-setup.exe` (5,220,323 bytes). The artifact metadata identifies Classroom Presenter 0.1.0; it is unsigned. Clean-device installer/runtime checks and same-device performance acceptance remain pending.
+- Debounce source-editor changes into a recovery journal under app data; retain a source baseline, recover only after review, and keep original-file writes explicit. Refuse stale saves when an external edit changed the source and provide a clear recovery/reload path.
+- Verify the NSIS installer on clean Windows 10/11 devices with WebView2 present and absent, network available/unavailable, and ordinary per-user permissions. Document runtime prerequisites, installer outcome, and diagnostics; test installation, launch, update/repair as supported, and uninstall.
+- Audit hot-path work for unnecessary React renders, DOM writes, polling, and background tasks. Preserve the minimal presenter entry and measure the final release build rather than infer efficiency from Tauri or bundle structure.
+- **Automated checks:** recovery and stale-source tests pass along with existing geometry and visual-edit tests; frontend production build, Rust test suite, optimized Windows executable, and NSIS x64 bundle pass. The installer file and Windows version metadata were verified. An archive-inspection CLI is unavailable, so no archive-content check was run. Clean-device installer validation remains pending.
+- **Acceptance:** recover interrupted work without changing source until the user chooses to save; install and launch on supported clean Windows devices; provide helpful handling for missing WebView2; complete a 60-minute presentation soak without unexplained sustained memory growth.
 - **Performance gate:** re-run the full benchmark suite and publish machine, Windows build, WebView2 version, power profile, display refresh rate, fixtures, process accounting method, repeated-run distributions, and limitations. No absolute resource promises without a named hardware target and measurements.
 
 ## Benchmark Protocol and Release Gate

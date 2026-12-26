@@ -2,8 +2,22 @@
 .teacher-toolbar{z-index:5}
 .annotation-layer{position:absolute;inset:0;z-index:3;overflow:hidden;outline:none;touch-action:none;pointer-events:auto}
 .annotation-layer-passive{pointer-events:none}
-.annotation-ink,.annotation-preview{position:absolute;inset:0;display:block;pointer-events:none}
-.annotation-toolbar{position:absolute;top:14px;left:50%;transform:translateX(-50%);width:min(960px,calc(100vw - 32px));padding:8px 12px 10px;border:1px solid #dce2ea;border-radius:16px;background:#ffffffed;color:#202a36;box-shadow:0 10px 34px #0003;backdrop-filter:blur(12px);font-size:13px;pointer-events:auto}
+.annotation-ink,.annotation-preview{position:absolute;inset:0;z-index:1;display:block;pointer-events:none}
+.annotation-grid,.annotation-alignment-guides{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;pointer-events:none}
+.annotation-grid{z-index:0}
+.annotation-grid path{fill:none;stroke:#3468a1;stroke-opacity:.2;stroke-width:1;vector-effect:non-scaling-stroke}
+.annotation-alignment-guides{z-index:2}
+.annotation-alignment-guides path{fill:none;stroke:#ef8d32;stroke-width:1.5;stroke-dasharray:5 4;vector-effect:non-scaling-stroke}
+.annotation-instruments{position:absolute;inset:0;z-index:3;width:100%;height:100%;overflow:visible;pointer-events:none;touch-action:none}
+.annotation-instrument-preview{pointer-events:none;stroke-opacity:.9}
+.instrument-measurement-readout{fill:#122232;stroke:#fff;stroke-width:4px;paint-order:stroke;stroke-linejoin:round;font:600 14px Segoe UI,Arial,sans-serif}
+.compass-center-handle{cursor:move}
+.instrument-hit-move{cursor:grab;pointer-events:visiblePainted;touch-action:none}
+.instrument-hit-move:active{cursor:grabbing}
+.instrument-hit-draw{cursor:crosshair;pointer-events:stroke;touch-action:none}
+.instrument-hit-handle{cursor:grab;pointer-events:all;touch-action:none;vector-effect:non-scaling-stroke}
+.instrument-hit-handle:active{cursor:grabbing}
+.annotation-toolbar{position:absolute;top:14px;left:50%;transform:translateX(-50%);width:min(1320px,calc(100vw - 32px));padding:8px 12px 10px;border:1px solid #dce2ea;border-radius:16px;background:#ffffffed;color:#202a36;box-shadow:0 10px 34px #0003;backdrop-filter:blur(12px);font-size:13px;pointer-events:auto}
 .annotation-toolbar.is-collapsed{width:max-content;padding:6px;border-radius:14px}
 .annotation-expanded-content{max-height:174px;overflow:hidden;opacity:1;transition:max-height .18s ease,opacity .14s ease,width .18s ease}
 .annotation-toolbar.is-collapsed .annotation-expanded-content{width:0;min-width:0;max-height:0;opacity:0;pointer-events:none}
@@ -23,6 +37,8 @@
 .annotation-tool-button:focus-visible,.annotation-history-button:focus-visible,.annotation-color-swatch:focus-visible,.annotation-custom-color:focus-within{outline:3px solid #3974ed;outline-offset:2px}
 .annotation-tool-first-markup{margin-left:12px}
 .annotation-tool-first-markup::before{position:absolute;left:-10px;top:12px;bottom:12px;width:1px;background:#d9dee6;content:""}
+.annotation-tool-first-geometry{margin-left:12px}
+.annotation-tool-first-geometry::before{position:absolute;left:-10px;top:12px;bottom:12px;width:1px;background:#d9dee6;content:""}
 .annotation-tool-icon{display:grid;width:48px;height:46px;place-items:center;border:1px solid #e5e8ed;border-radius:13px;background:#f0f1f3;color:#27313d;transition:background-color .12s ease,color .12s ease}
 .annotation-expanded-collapse{margin-left:4px}
 .annotation-tool-icon svg{width:23px;height:23px}
@@ -31,7 +47,19 @@
 .annotation-settings-row{display:flex;min-height:52px;align-items:center;gap:18px;padding-top:11px;border-top:1px solid #e5e8ed}
 .annotation-settings-controls{display:flex;flex:1;min-width:0;align-items:center;gap:24px}
 .annotation-setting-group{display:flex;align-items:center;gap:10px;white-space:nowrap}
+.annotation-precision-group{gap:8px;padding-right:12px;border-right:1px solid #e5e8ed}
+.annotation-precision-toggle{display:flex;min-height:44px;align-items:center;gap:5px;padding:0 6px;border:1px solid #dce2ea;border-radius:9px;background:#f7f8fa;color:#354154;white-space:nowrap;cursor:pointer;touch-action:manipulation}
+.annotation-precision-toggle input{width:16px;height:16px;margin:0;accent-color:#2864e8}
+.annotation-grid-spacing{display:flex;align-items:center;gap:5px}
+.annotation-grid-spacing select{height:40px;max-width:86px;padding:0 5px;border:1px solid #d4dbe5;border-radius:8px;background:#fff;color:#202a36;font:inherit}
 .annotation-setting-label{color:#586373;font-size:13px}
+.annotation-mode-button{min-height:44px;padding:0 12px;border:1px solid #d4dbe5;border-radius:10px;background:#f2f4f7;color:#3e4855;font:inherit;cursor:pointer;touch-action:manipulation}
+.annotation-mode-button.is-selected{border-color:#2864e8;background:#2864e8;color:#fff}
+.annotation-mode-button:hover{background:#e7edf5}.annotation-mode-button.is-selected:hover{background:#1e56d4}
+.annotation-instrument-field input{width:82px;height:44px;padding:0 8px;border:1px solid #d4dbe5;border-radius:9px;background:#fff;color:#202a36;font:inherit;font-variant-numeric:tabular-nums}
+.annotation-instrument-field input:focus-visible{outline:3px solid #3974ed;outline-offset:2px}
+.annotation-instrument-commit{white-space:nowrap;background:#e7efff;color:#244f95}
+.annotation-mode-button:focus-visible{outline:3px solid #3974ed;outline-offset:2px}
 .annotation-color-swatch{width:34px;height:34px;min-width:34px;border:1px solid #d4d9e1;border-radius:50%;padding:0;cursor:pointer}
 .annotation-color-swatch.is-selected{outline:2px solid #2864e8;outline-offset:2px}
 .annotation-custom-color{position:relative;display:block;width:34px;height:34px;overflow:hidden;border:1px solid #d4d9e1;border-radius:50%;background:conic-gradient(#ed4848,#f2cc37,#50bd74,#4389ed,#a55ae8,#ed4848);cursor:pointer}

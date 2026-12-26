@@ -30,6 +30,12 @@
     "active": true,
     "targets": ["nsis"],
     "icon": ["icons/classroom-studio.ico"],
-    "shortDescription": "Windows HTML classroom presentation application"
+    "shortDescription": "Windows HTML classroom presentation application",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": false
+      }
+    }
   }
 }

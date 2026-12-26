@@ -167,6 +167,18 @@ export function Presenter() {
     setIndex((current) => Math.min(Math.max(current + direction, 0), (params?.files.length ?? 1) - 1));
   }
 
+  async function exitPresentation() {
+    if (params?.layout === 'webview') {
+      try {
+        const preview = await WebviewWindow.getByLabel('deck-preview');
+        await preview?.close();
+      } catch {
+        // Keep the return path available even if the auxiliary preview has already closed.
+      }
+    }
+    window.location.assign('/index.html?restorePresentation=1');
+  }
+
   function routeDeckKey(direction: -1 | 1) {
     if (!params) return;
     const state = deckStateRef.current;
@@ -232,7 +244,7 @@ export function Presenter() {
           <button onClick={() => navigate(1)} disabled={params.files.length > 1 ? index >= params.files.length - 1 : !!deckState && deckState.index >= deckState.count - 1} aria-label="Next slide">›</button>
           <button onClick={() => document.documentElement.requestFullscreen().catch(() => undefined)} aria-label="Fullscreen">⛶</button>
         </>}
-        <button className="exit-present" onClick={() => window.location.assign('/index.html')} aria-label="Exit presentation">×</button>
+        <button className="exit-present" onClick={() => void exitPresentation()} aria-label="Exit presentation">×</button>
       </aside>
       {error && <output className="present-error">{error}</output>}
     </main>

@@ -178,7 +178,49 @@ interface SavedVisualTransaction {
   inverse: SourcePatch[];
 }
 
+interface RecoveryDraft {
+  relativePath: string;
+  baseline: string;
+  content: string;
+  savedAtMs: number;
+}
+
+interface PresentationReturnState {
+  version: 1;
+  selectedSlide: number;
+  layout: 'iframe' | 'webview';
+  manualSelector: string;
+  appliedSelector: string;
+  editorOpen: boolean;
+  sourcePath: string;
+  previewRevision: number;
+  selectionMode: boolean;
+}
+
+const PRESENTATION_RETURN_KEY = 'classroom-studio-presentation-return-v1';
+
+function readPresentationReturnState(): PresentationReturnState | null {
+  try {
+    const raw = sessionStorage.getItem(PRESENTATION_RETURN_KEY);
+    if (!raw) return null;
+    const state: unknown = JSON.parse(raw);
+    if (!state || typeof state !== 'object') return null;
+    const value = state as Record<string, unknown>;
+    if (value.version !== 1 || !Number.isInteger(value.selectedSlide) || Number(value.selectedSlide) < 0
+      || !['iframe', 'webview'].includes(String(value.layout))
+      || typeof value.manualSelector !== 'string' || value.manualSelector.length > 2048
+      || typeof value.appliedSelector !== 'string' || value.appliedSelector.length > 2048
+      || typeof value.editorOpen !== 'boolean' || typeof value.sourcePath !== 'string' || value.sourcePath.length > 4096
+      || !Number.isInteger(value.previewRevision) || Number(value.previewRevision) < 0
+      || typeof value.selectionMode !== 'boolean') return null;
+    return value as unknown as PresentationReturnState;
+  } catch {
+    return null;
+  }
+}
+
 export function App() {
+  const [restoringPresentation, setRestoringPresentation] = useState(() => new URLSearchParams(window.location.search).get('restorePresentation') === '1');
   const [project, setProject] = useState<PreviewProject | null>(null);
   const [selectedSlide, setSelectedSlide] = useState(0);
   const [layout, setLayout] = useState<'iframe' | 'webview'>('iframe');
@@ -187,6 +229,7 @@ export function App() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [sourcePath, setSourcePath] = useState('');
   const [sourceText, setSourceText] = useState('');
+  const [sourceBaseline, setSourceBaseline] = useState('');
   const [sourceDirty, setSourceDirty] = useState(false);
   const [sourceLoading, setSourceLoading] = useState(false);
   const [sourceSaving, setSourceSaving] = useState(false);
@@ -210,6 +253,10 @@ export function App() {
   const [navigationRequest, setNavigationRequest] = useState<{ kind: 'slide'; index: number } | { kind: 'present' } | null>(null);
   const [savedVisualUndo, setSavedVisualUndo] = useState<SavedVisualTransaction[]>([]);
   const [savedVisualRedo, setSavedVisualRedo] = useState<SavedVisualTransaction[]>([]);
+  const [pendingRecovery, setPendingRecovery] = useState<RecoveryDraft[]>([]);
+  const [recoveryConflict, setRecoveryConflict] = useState(false);
+  const recoverySaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const recoveryTimerRef = useRef<number | null>(null);
   const textEditorRef = useRef<HTMLTextAreaElement>(null);
   const previewFrame = useRef<HTMLIFrameElement>(null);
   const [error, setError] = useState('');
@@ -219,6 +266,80 @@ export function App() {
     () => project?.slides[selectedSlide],
     [project, selectedSlide],
   );
+
+  useEffect(() => {
+    if (!restoringPresentation) return;
+    let current = true;
+    async function restoreWorkspace() {
+      try {
+        const snapshot = readPresentationReturnState();
+        if (!snapshot) throw new Error('The previous workspace state could not be restored.');
+        const opened = await invoke<PreviewProject>('get_active_preview');
+        if (!current) return;
+        const slideIndex = Math.min(snapshot.selectedSlide, Math.max(0, opened.slides.length - 1));
+        const sourcePath = opened.sources.some((source) => source.path === snapshot.sourcePath)
+          ? snapshot.sourcePath
+          : opened.sources.find((source) => source.path === opened.slides[slideIndex]?.path)?.path ?? opened.sources[0]?.path ?? '';
+        setProject(opened);
+        setSelectedSlide(slideIndex);
+        setLayout(snapshot.layout);
+        setManualSelector(snapshot.manualSelector);
+        setAppliedSelector(snapshot.appliedSelector);
+        setEditorOpen(snapshot.editorOpen && !!sourcePath);
+        setSourcePath(sourcePath);
+        setPreviewRevision(snapshot.previewRevision);
+        setSelectionMode(snapshot.selectionMode);
+        setSelectedElement(null);
+        setEditCapabilities(null);
+        setVisualChanges([]);
+        setVisualMappingBlocked(false);
+        setPendingRecovery(await invoke<RecoveryDraft[]>('list_recovery_drafts'));
+        if (snapshot.editorOpen && sourcePath) {
+          setSourceLoading(true);
+          try {
+            const content = await invoke<string>('read_source_file', { relativePath: sourcePath });
+            if (!current) return;
+            setSourceText(content);
+            setSourceBaseline(content);
+            setSourceDirty(false);
+            setSourceStatus('Returned from presentation');
+          } finally {
+            if (current) setSourceLoading(false);
+          }
+        }
+        if (!current) return;
+        sessionStorage.removeItem(PRESENTATION_RETURN_KEY);
+        window.history.replaceState(window.history.state, '', '/index.html');
+      } catch (cause) {
+        if (current) setError(`Could not restore the previous workspace: ${cause instanceof Error ? cause.message : String(cause)}`);
+      } finally {
+        if (current) setRestoringPresentation(false);
+      }
+    }
+    void restoreWorkspace();
+    return () => { current = false; };
+  }, [restoringPresentation]);
+
+  useEffect(() => {
+    if (!project || !isTauri() || !sourceDirty || !sourcePath || sourceLoading || sourceSaving || sourceText === sourceBaseline) return;
+    const relativePath = sourcePath;
+    const baseline = sourceBaseline;
+    const content = sourceText;
+    recoveryTimerRef.current = window.setTimeout(() => {
+      recoverySaveQueueRef.current = recoverySaveQueueRef.current.catch(() => undefined).then(async () => {
+        if (!isTauri()) return;
+        await invoke('save_recovery_draft', { relativePath, baseline, content });
+      }).then(() => {
+        if (sourcePath === relativePath && sourceText === content && sourceDirty) setSourceStatus('Recovery draft saved');
+      }).catch((cause: unknown) => {
+        if (sourcePath === relativePath && sourceText === content) setSourceStatus(`Recovery draft unavailable: ${cause instanceof Error ? cause.message : String(cause)}`);
+      });
+    }, 900);
+    return () => {
+      if (recoveryTimerRef.current !== null) window.clearTimeout(recoveryTimerRef.current);
+      recoveryTimerRef.current = null;
+    };
+  }, [project, sourcePath, sourceText, sourceBaseline, sourceDirty, sourceLoading, sourceSaving]);
 
   useEffect(() => {
     setSelectedElement(null);
@@ -412,6 +533,7 @@ export function App() {
       setVisualSaveMessage('Visual changes saved. Undo and redo remain available in this editing session.');
       if (sourcePath === activeSlide.path) {
         setSourceText(updated);
+        setSourceBaseline(updated);
         setSourceDirty(false);
         setSourceStatus('Saved visual changes');
       }
@@ -458,6 +580,7 @@ export function App() {
       setVisualSourceSnapshot({ path: transaction.path, content: updated });
       if (sourcePath === transaction.path) {
         setSourceText(updated);
+        setSourceBaseline(updated);
         setSourceDirty(false);
         setSourceStatus(`${direction === 'undo' ? 'Undid' : 'Redid'} saved visual changes`);
       }
@@ -495,7 +618,29 @@ export function App() {
     if (!request) return;
     setNavigationRequest(null);
     if (request.kind === 'slide') setSelectedSlide(request.index);
-    else window.location.assign(makePresentationUrl());
+    else enterPresentation();
+  }
+
+  function enterPresentation() {
+    if (!project) return;
+    const returnState: PresentationReturnState = {
+      version: 1,
+      selectedSlide,
+      layout,
+      manualSelector,
+      appliedSelector,
+      editorOpen,
+      sourcePath,
+      previewRevision,
+      selectionMode,
+    };
+    try {
+      sessionStorage.setItem(PRESENTATION_RETURN_KEY, JSON.stringify(returnState));
+    } catch (cause) {
+      setError(`Could not preserve the current workspace before presenting: ${cause instanceof Error ? cause.message : String(cause)}`);
+      return;
+    }
+    window.location.assign(makePresentationUrl());
   }
 
   function makePresentationUrl(): string {
@@ -568,6 +713,10 @@ export function App() {
         title: directory ? 'Open presentation folder' : 'Open HTML presentation',
       });
       if (typeof selected !== 'string') return;
+      if (sourceDirty) {
+        setError('Save or discard source-editor changes before opening another project.');
+        return;
+      }
       if (hasUnsavedVisualChanges()) {
         setError('Save or discard visual changes before opening another project.');
         return;
@@ -579,8 +728,10 @@ export function App() {
       setSelectedSlide(0);
       setManualSelector(opened.slideSelector);
       setAppliedSelector(opened.slideSelector);
-      setSourcePath(opened.sources.find((source) => source.path === opened.slides[0]?.path)?.path ?? opened.sources[0]?.path ?? '');
+      const initialSourcePath = opened.sources.find((source) => source.path === opened.slides[0]?.path)?.path ?? opened.sources[0]?.path ?? '';
+      setSourcePath(initialSourcePath);
       setSourceText('');
+      setSourceBaseline('');
       setSourceDirty(false);
       setEditorOpen(false);
       setSourceStatus('');
@@ -590,6 +741,19 @@ export function App() {
       setEditCapabilities(null);
       setCanUndoPreview(false);
       setCanRedoPreview(false);
+      setPendingRecovery([]);
+      setRecoveryConflict(false);
+      if (initialSourcePath) {
+        const drafts = await invoke<RecoveryDraft[]>('list_recovery_drafts');
+        const available: RecoveryDraft[] = [];
+        for (const draft of drafts) {
+          const actual = await invoke<string>('read_source_file', { relativePath: draft.relativePath });
+          if (actual === draft.content) {
+            await invoke('clear_recovery_draft', { relativePath: draft.relativePath });
+          } else available.push(draft);
+        }
+        setPendingRecovery(available);
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -619,6 +783,7 @@ export function App() {
       const content = await invoke<string>('read_source_file', { relativePath: path });
       setSourcePath(path);
       setSourceText(content);
+      setSourceBaseline(content);
       setSourceDirty(false);
       setSourceStatus('Saved source');
     } catch (cause) {
@@ -638,11 +803,22 @@ export function App() {
     setSourceStatus('Saving…');
     setError('');
     try {
-      await invoke('save_source_file', { relativePath: sourcePath, content: sourceText });
+      if (recoveryTimerRef.current !== null) window.clearTimeout(recoveryTimerRef.current);
+      recoveryTimerRef.current = null;
+      await recoverySaveQueueRef.current.catch(() => undefined);
+      await invoke('save_source_file', { relativePath: sourcePath, expectedContent: sourceBaseline, content: sourceText });
       setSourceDirty(false);
+      setSourceBaseline(sourceText);
       setSourceStatus('Saved; preview refreshed');
       setSelectedElement(null);
       setPreviewRevision((revision) => revision + 1);
+      try {
+        await invoke('clear_recovery_draft', { relativePath: sourcePath });
+      } catch (cause) {
+        setSourceStatus(`Saved; recovery cleanup failed: ${cause instanceof Error ? cause.message : String(cause)}`);
+      }
+      setPendingRecovery((drafts) => drafts.filter((draft) => draft.relativePath !== sourcePath));
+      setRecoveryConflict(false);
       return true;
     } catch (cause) {
       setSourceStatus('Save failed');
@@ -650,6 +826,45 @@ export function App() {
       return false;
     } finally {
       setSourceSaving(false);
+    }
+  }
+
+  async function restoreRecoveryDraft(draft: RecoveryDraft) {
+    try {
+      const current = await invoke<string>('read_source_file', { relativePath: draft.relativePath });
+      const conflict = current !== draft.baseline;
+      setRecoveryConflict(conflict);
+      setSourcePath(draft.relativePath);
+      setSourceBaseline(draft.baseline);
+      setSourceText(draft.content);
+      setSourceDirty(true);
+      setEditorOpen(true);
+      setSourceStatus(conflict ? 'Recovered draft; source changed since this draft was made. Saving is blocked until you reload and reconcile it.' : 'Recovered draft; save it to apply these changes.');
+      setPendingRecovery((drafts) => drafts.filter((item) => item.relativePath !== draft.relativePath));
+    } catch (cause) {
+      setError(`Could not open recovery draft: ${cause instanceof Error ? cause.message : String(cause)}`);
+    }
+  }
+
+  async function dismissRecoveryDraft(draft: RecoveryDraft) {
+    try {
+      await invoke('clear_recovery_draft', { relativePath: draft.relativePath });
+      setPendingRecovery((drafts) => drafts.filter((item) => item.relativePath !== draft.relativePath));
+    } catch (cause) {
+      setError(`Could not clear recovery draft: ${cause instanceof Error ? cause.message : String(cause)}`);
+    }
+  }
+
+  async function discardRecoveryAndReload() {
+    if (!sourcePath) return;
+    const path = sourcePath;
+    await loadSource(path);
+    try {
+      await invoke('clear_recovery_draft', { relativePath: path });
+      setPendingRecovery((drafts) => drafts.filter((draft) => draft.relativePath !== path));
+      setRecoveryConflict(false);
+    } catch (cause) {
+      setSourceStatus(`Source reloaded; recovery cleanup failed: ${cause instanceof Error ? cause.message : String(cause)}`);
     }
   }
 
@@ -670,6 +885,10 @@ export function App() {
 
   function startPresentation() {
     if (!project || !activeSlide || !isTauri()) return;
+    if (textDraft !== null || textApplyPending) {
+      setError('Apply or cancel the open text edit before starting the presentation.');
+      return;
+    }
     if (sourceDirty) {
       setError('Save source changes before starting the presentation.');
       return;
@@ -678,13 +897,17 @@ export function App() {
       setNavigationRequest({ kind: 'present' });
       return;
     }
-    window.location.assign(makePresentationUrl());
+    enterPresentation();
   }
 
   const hasSavedUndo = !!activeSlide && savedVisualUndo.some((transaction) => transaction.path === activeSlide.path);
   const hasSavedRedo = !!activeSlide && savedVisualRedo.some((transaction) => transaction.path === activeSlide.path);
   const canUndoVisual = canUndoPreview || hasSavedUndo;
   const canRedoVisual = canRedoPreview || hasSavedRedo;
+
+  if (restoringPresentation) {
+    return <main className="workspace"><section className="welcome-panel"><p className="status">Returning to your presentation workspace…</p></section></main>;
+  }
 
   return (
     <main className="workspace">
@@ -733,6 +956,18 @@ export function App() {
             </div>
           </div>
 
+          {pendingRecovery.length > 0 && (
+            <section className="recovery-panel" aria-label="Recovered editor drafts">
+              <div><strong>Unsaved drafts were recovered.</strong><span>Review a draft before applying it. Recovery data is kept in ClassroomStudio’s app-data folder.</span></div>
+              {pendingRecovery.map((draft) => <div className="recovery-draft-row" key={draft.relativePath}>
+                <span>{draft.relativePath} · {new Date(draft.savedAtMs).toLocaleString()}</span>
+                <button className="button button-primary" onClick={() => void restoreRecoveryDraft(draft)}>Review draft</button>
+                <button className="button button-secondary" onClick={() => void dismissRecoveryDraft(draft)}>Dismiss</button>
+              </div>)}
+            </section>
+          )}
+          {recoveryConflict && <p className="recovery-conflict" role="alert">The source changed after this recovery draft was saved. ClassroomStudio will not overwrite it. Reload the current source and reconcile the recovered text before saving.</p>}
+
           {editorOpen && sourcePath && (
             <section className="source-editor-panel" aria-label="HTML, CSS, and JavaScript source editor">
               <div className="source-editor-toolbar">
@@ -743,6 +978,7 @@ export function App() {
                   </select>
                 </label>
                 <span className="source-editor-status" role="status">{sourceStatus}</span>
+                {(recoveryConflict || error.includes('changed outside the editor')) && <button className="button button-secondary" onClick={() => void discardRecoveryAndReload()}>Discard draft and reload file</button>}
                 <button className="button button-primary" onClick={() => void saveSource()} disabled={!sourceDirty || sourceSaving || sourceLoading}>
                   {sourceSaving ? 'Saving…' : 'Save source'}
                 </button>
@@ -755,7 +991,16 @@ export function App() {
                     value={sourceText}
                     language={sourceLanguage(sourcePath)}
                     readOnly={sourceSaving}
-                    onChange={(value) => { setSourceText(value); setSourceDirty(true); setSourceStatus('Unsaved changes'); }}
+                    onChange={(value) => {
+                      setSourceText(value);
+                      setSourceDirty(value !== sourceBaseline);
+                      setSourceStatus(value === sourceBaseline ? 'No unsaved changes' : 'Unsaved changes');
+                      if (value === sourceBaseline && sourcePath && isTauri()) {
+                        if (recoveryTimerRef.current !== null) window.clearTimeout(recoveryTimerRef.current);
+                        recoveryTimerRef.current = null;
+                        recoverySaveQueueRef.current = recoverySaveQueueRef.current.catch(() => undefined).then(() => invoke('clear_recovery_draft', { relativePath: sourcePath })).then(() => undefined).catch(() => undefined);
+                      }
+                    }}
                     onSave={() => { void saveSource(); }}
                   />
                 </Suspense>

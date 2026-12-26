@@ -5,6 +5,7 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
 use tiny_http::{Header, Request, Response, Server, StatusCode};
 use url::Url;
 
@@ -13,9 +14,30 @@ pub struct PreviewState {
     active: Mutex<Option<ActivePreview>>,
 }
 
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecoveryDraft {
+    pub relative_path: String,
+    pub baseline: String,
+    pub content: String,
+    pub saved_at_ms: u64,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RecoveryRecord {
+    version: u8,
+    project_root: String,
+    relative_path: String,
+    baseline: String,
+    content: String,
+    saved_at_ms: u64,
+}
+
 struct ActivePreview {
     server: Arc<Server>,
     root: PathBuf,
+    project: PreviewProject,
 }
 
 #[derive(Default, Serialize, serde::Deserialize)]
@@ -71,11 +93,16 @@ fn settings_path(root: &Path) -> Result<PathBuf, String> {
 }
 
 impl PreviewState {
-    pub fn replace(&self, server: Arc<Server>, root: PathBuf) {
+    pub fn replace(&self, server: Arc<Server>, root: PathBuf, project: PreviewProject) {
         let mut current = self.active.lock().expect("preview state mutex poisoned");
-        if let Some(previous) = current.replace(ActivePreview { server, root }) {
+        if let Some(previous) = current.replace(ActivePreview { server, root, project }) {
             previous.server.unblock();
         }
+    }
+
+    pub fn active_project(&self) -> Result<PreviewProject, String> {
+        let current = self.active.lock().map_err(|_| "Preview state is unavailable.".to_string())?;
+        current.as_ref().map(|active| active.project.clone()).ok_or_else(|| "No presentation is currently open.".to_string())
     }
 
     pub fn save_selector(&self, selector: String) -> Result<(), String> {
@@ -93,13 +120,77 @@ impl PreviewState {
         fs::read_to_string(path).map_err(|error| format!("Could not read source file: {error}"))
     }
 
-    pub fn save_source(&self, relative_path: &str, content: &str) -> Result<(), String> {
+    pub fn save_source(&self, relative_path: &str, expected_content: &str, content: &str) -> Result<(), String> {
+        if expected_content.len() > 16 * 1024 * 1024 || content.len() > 16 * 1024 * 1024 {
+            return Err("Source file exceeds the supported 16 MiB editing limit.".to_string());
+        }
         let root = {
             let current = self.active.lock().map_err(|_| "Preview state is unavailable.".to_string())?;
             current.as_ref().ok_or_else(|| "Open a presentation before saving source.".to_string())?.root.clone()
         };
         let path = resolve_source_path(&root, relative_path)?;
+        let current = fs::read_to_string(&path).map_err(|error| format!("Could not verify source before saving: {error}"))?;
+        validate_source_snapshot(expected_content, &current)?;
         write_source_atomically(&path, content)
+    }
+
+    pub fn save_recovery_draft(&self, app_data: &Path, relative_path: &str, baseline: &str, content: &str) -> Result<RecoveryDraft, String> {
+        if baseline.len() > 16 * 1024 * 1024 || content.len() > 16 * 1024 * 1024 || content == baseline {
+            return Err("Recovery draft is empty or exceeds the supported source size.".to_string());
+        }
+        let root = self.active_root("Open a presentation before saving a recovery draft.")?;
+        let source = resolve_source_path(&root, relative_path)?;
+        if !is_editable_source(&source) { return Err("Recovery is supported only for HTML, CSS, and JavaScript source files.".to_string()); }
+        let root_key = root.to_string_lossy().to_string();
+        let path = recovery_record_path(app_data, &root_key, relative_path)?;
+        if path.exists() {
+            let existing = read_recovery_record(&path)?;
+            if existing.project_root != root_key || existing.relative_path != relative_path {
+                return Err("Recovery storage key collision; existing recovery data was preserved.".to_string());
+            }
+        }
+        let saved_at_ms = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis().min(u64::MAX as u128) as u64;
+        let record = RecoveryRecord { version: 1, project_root: root_key, relative_path: relative_path.to_string(), baseline: baseline.to_string(), content: content.to_string(), saved_at_ms };
+        let json = serde_json::to_string(&record).map_err(|error| format!("Could not serialize recovery draft: {error}"))?;
+        if json.len() > 32 * 1024 * 1024 { return Err("Recovery draft exceeds the supported storage size.".to_string()); }
+        write_source_atomically(&path, &json)?;
+        Ok(RecoveryDraft { relative_path: record.relative_path, baseline: record.baseline, content: record.content, saved_at_ms })
+    }
+
+    pub fn list_recovery_drafts(&self, app_data: &Path) -> Result<Vec<RecoveryDraft>, String> {
+        let root = self.active_root("Open a presentation before loading recovery data.")?;
+        let root_key = root.to_string_lossy().to_string();
+        let directory = recovery_directory(app_data)?;
+        if !directory.exists() { return Ok(Vec::new()); }
+        let mut drafts = Vec::new();
+        for entry in fs::read_dir(&directory).map_err(|error| format!("Could not inspect recovery folder: {error}"))? {
+            let entry = entry.map_err(|error| format!("Could not inspect recovery entry: {error}"))?;
+            let path = entry.path();
+            if !entry.file_name().to_string_lossy().starts_with("recovery-") { continue; }
+            let record = read_recovery_record(&path)?;
+            if record.project_root != root_key { continue; }
+            let relative = Path::new(&record.relative_path);
+            if !is_safe_relative_path(relative) || !is_editable_source(relative) {
+                return Err("Recovery data contains an unsupported source path.".to_string());
+            }
+            drafts.push(RecoveryDraft { relative_path: record.relative_path, baseline: record.baseline, content: record.content, saved_at_ms: record.saved_at_ms });
+        }
+        drafts.sort_by_key(|draft| draft.saved_at_ms);
+        Ok(drafts)
+    }
+
+    pub fn delete_recovery_draft(&self, app_data: &Path, relative_path: &str) -> Result<(), String> {
+        let root = self.active_root("Open a presentation before clearing recovery data.")?;
+        let relative = Path::new(relative_path);
+        if !is_safe_relative_path(relative) || !is_editable_source(relative) { return Err("Recovery path must reference a supported project-relative source file.".to_string()); }
+        let root_key = root.to_string_lossy().to_string();
+        let path = recovery_record_path(app_data, &root_key, relative_path)?;
+        if !path.exists() { return Ok(()); }
+        let record = read_recovery_record(&path)?;
+        if record.project_root != root_key || record.relative_path != relative_path {
+            return Err("Recovery data does not match the active project and source file.".to_string());
+        }
+        fs::remove_file(path).map_err(|error| format!("Could not clear saved recovery data: {error}"))
     }
 
     pub fn read_annotation_document(&self, relative_path: &str, slide_index: usize) -> Result<Option<String>, String> {
@@ -231,15 +322,71 @@ fn validate_annotation_document(content: &str, relative_path: &str, slide_index:
         if points.len() > 20_000 { return None; }
         total.checked_add(points.len())
     }));
+    let marks_valid = marks.map_or(false, |items| items.iter().all(valid_annotation_mark));
+    let coordinate_space_valid = document.get("coordinateSpace").map_or(true, |space| space.as_str() == Some("slide"));
     if document.get("version").and_then(serde_json::Value::as_u64) != Some(1)
         || document.get("slidePath").and_then(serde_json::Value::as_str) != Some(relative_path)
         || document.get("slideIndex").and_then(serde_json::Value::as_u64) != Some(slide_index as u64)
         || marks.map_or(true, |marks| marks.len() > 5000)
         || point_count.map_or(true, |count| count > 100_000)
+        || !marks_valid
+        || !coordinate_space_valid
     {
         return Err("Annotation data does not match the requested slide or supported schema.".to_string());
     }
     Ok(())
+}
+
+fn valid_annotation_mark(mark: &serde_json::Value) -> bool {
+    let Some(object) = mark.as_object() else { return false; };
+    let Some(tool) = object.get("tool").and_then(serde_json::Value::as_str) else { return false; };
+    let Some(points) = object.get("points").and_then(serde_json::Value::as_array) else { return false; };
+    let id = object.get("id").and_then(serde_json::Value::as_str).unwrap_or("");
+    let color = object.get("color").and_then(serde_json::Value::as_str).unwrap_or("");
+    let width = object.get("width").and_then(serde_json::Value::as_f64).unwrap_or(f64::NAN);
+    let known_tool = matches!(tool, "pen" | "pencil" | "highlighter" | "eraser" | "line" | "rectangle" | "ellipse" | "text" | "arc" | "angle" | "sector" | "dimension" | "guide");
+    let valid_measurement = object.get("measurement").map_or(true, |measurement| {
+        let Some(measurement) = measurement.as_object() else { return false; };
+        let unit = measurement.get("unit").and_then(serde_json::Value::as_str).unwrap_or("");
+        let compatible_tool = match unit {
+            "CSS px" => tool == "line",
+            "cm" => matches!(tool, "line" | "ellipse" | "arc" | "dimension"),
+            "degrees" => matches!(tool, "arc" | "angle" | "sector"),
+            _ => false,
+        };
+        compatible_tool
+            && measurement.len() == 2
+            && measurement.keys().all(|key| key == "value" || key == "unit")
+            && measurement.get("value").and_then(serde_json::Value::as_f64).map_or(false, |value| value.is_finite() && (0.0..=if unit == "degrees" { 360.0 } else { 10_000.0 }).contains(&value))
+    });
+    let valid_shape = match tool {
+        "arc" | "angle" | "sector" => {
+            let Some(geometry) = object.get("geometry").and_then(serde_json::Value::as_object) else { return false; };
+            points.len() == 3
+                && matches!(geometry.get("direction").and_then(serde_json::Value::as_str), Some("clockwise" | "counterclockwise"))
+                && geometry.keys().all(|key| key == "direction" || key == "radius" || key == "degrees")
+                && geometry.get("radius").map_or(true, |radius| radius.as_f64().map_or(false, |value| value.is_finite() && (1.0..=5000.0).contains(&value)))
+                && geometry.get("degrees").map_or(true, |degrees| degrees.as_f64().map_or(false, |value| value.is_finite() && (0.0..=360.0).contains(&value)))
+                && (tool != "angle" || geometry.get("radius").and_then(serde_json::Value::as_f64).is_some())
+                && (tool != "sector" || geometry.get("radius").and_then(serde_json::Value::as_f64).is_some() && geometry.get("degrees").and_then(serde_json::Value::as_f64).is_some())
+        }
+        "line" | "rectangle" | "ellipse" | "dimension" | "guide" => points.len() == 2 && object.get("geometry").is_none(),
+        "text" => points.len() == 1 && object.get("geometry").is_none(),
+        _ => !points.is_empty() && object.get("geometry").is_none() && tool != "interact",
+    };
+    known_tool
+        && valid_shape
+        && valid_measurement
+        && (tool != "dimension" || object.get("measurement").and_then(|value| value.get("unit")).and_then(serde_json::Value::as_str) == Some("cm"))
+        && !id.is_empty() && id.len() <= 100
+        && color.len() == 7 && color.starts_with('#') && color[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
+        && width.is_finite() && (1.0..=48.0).contains(&width)
+        && (tool != "text" || object.get("text").and_then(serde_json::Value::as_str).map_or(false, |text| text.chars().count() <= 1000))
+        && points.iter().all(|point| {
+            let Some(point) = point.as_object() else { return false; };
+            let coordinate_ok = |key: &str| point.get(key).and_then(serde_json::Value::as_f64).map_or(false, |value| value.is_finite() && (0.0..=1.0).contains(&value));
+            coordinate_ok("x") && coordinate_ok("y") && point.get("pressure").and_then(serde_json::Value::as_f64).map_or(false, |value| value.is_finite() && (0.0..=1.0).contains(&value))
+        })
 }
 
 #[derive(Clone, Deserialize)]
@@ -285,7 +432,7 @@ pub struct SlideFile {
     pub title: String,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PreviewProject {
     pub root_name: String,
@@ -462,6 +609,50 @@ fn resolve_source_path(root: &Path, relative_path: &str) -> Result<PathBuf, Stri
     Ok(canonical)
 }
 
+fn recovery_directory(app_data: &Path) -> Result<PathBuf, String> {
+    fs::create_dir_all(app_data).map_err(|error| format!("Could not prepare application data folder: {error}"))?;
+    let app_root = app_data.canonicalize().map_err(|error| format!("Could not resolve application data folder: {error}"))?;
+    let recovery_dir = app_root.join("recovery");
+    if let Ok(metadata) = fs::symlink_metadata(&recovery_dir) {
+        if metadata.file_type().is_symlink() || !metadata.is_dir() { return Err("Recovery folder must be a regular directory.".to_string()); }
+    }
+    fs::create_dir_all(&recovery_dir).map_err(|error| format!("Could not prepare app recovery storage: {error}"))?;
+    let directory = recovery_dir.canonicalize().map_err(|error| format!("Could not resolve app recovery storage: {error}"))?;
+    if !directory.starts_with(app_root) { return Err("Recovery folder escapes application data storage.".to_string()); }
+    Ok(directory)
+}
+
+fn recovery_record_path(app_data: &Path, project_root: &str, relative_path: &str) -> Result<PathBuf, String> {
+    let directory = recovery_directory(app_data)?;
+    let key = format!("{project_root}\0{relative_path}");
+    let mut first = 0xcbf29ce484222325u64;
+    let mut second = 0x84222325cbf29ce4u64;
+    for byte in key.bytes() {
+        first = (first ^ byte as u64).wrapping_mul(0x100000001b3);
+        second = (second ^ (byte as u64).rotate_left(1)).wrapping_mul(0x100000001b3);
+    }
+    let path = directory.join(format!("recovery-{first:016x}-{second:016x}.json"));
+    if let Ok(metadata) = fs::symlink_metadata(&path) {
+        if metadata.file_type().is_symlink() || !metadata.is_file() {
+            return Err("Recovery storage entry is not a regular file.".to_string());
+        }
+    }
+    Ok(path)
+}
+
+fn read_recovery_record(path: &Path) -> Result<RecoveryRecord, String> {
+    let metadata = fs::symlink_metadata(path).map_err(|error| format!("Could not inspect recovery data: {error}"))?;
+    if metadata.file_type().is_symlink() || !metadata.is_file() || metadata.len() > 32 * 1024 * 1024 {
+        return Err("Recovery data is not a supported regular file.".to_string());
+    }
+    let content = fs::read_to_string(path).map_err(|error| format!("Could not read recovery data: {error}"))?;
+    let record: RecoveryRecord = serde_json::from_str(&content).map_err(|error| format!("Recovery data is invalid: {error}"))?;
+    if record.version != 1 || record.baseline.len() > 16 * 1024 * 1024 || record.content.len() > 16 * 1024 * 1024 || record.baseline == record.content {
+        return Err("Recovery data does not match the supported schema or size limits.".to_string());
+    }
+    Ok(record)
+}
+
 fn write_source_atomically(path: &Path, content: &str) -> Result<(), String> {
     let parent = path.parent().ok_or_else(|| "Source file has no parent directory.".to_string())?;
     let name = path.file_name().ok_or_else(|| "Source file has no file name.".to_string())?.to_string_lossy();
@@ -476,6 +667,11 @@ fn write_source_atomically(path: &Path, content: &str) -> Result<(), String> {
     })();
     if result.is_err() { let _ = fs::remove_file(&temporary); }
     result
+}
+
+fn validate_source_snapshot(expected: &str, current: &str) -> Result<(), String> {
+    if current == expected { Ok(()) }
+    else { Err("The source file changed outside the editor. Reload it before saving to avoid overwriting newer work.".to_string()) }
 }
 
 fn is_html(path: &Path) -> bool {
@@ -716,7 +912,7 @@ fn respond<R: Read + Send + 'static>(request: Request, response: Response<R>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{annotation_document_path, apply_source_patches, inject_bridge, is_editable_source, is_safe_relative_path, parse_range, read_annotation_file, resolve_source_path, write_source_atomically, SourcePatch};
+    use super::{annotation_document_path, apply_source_patches, inject_bridge, is_editable_source, is_safe_relative_path, parse_range, read_annotation_file, recovery_record_path, read_recovery_record, resolve_source_path, validate_annotation_document, validate_source_snapshot, write_source_atomically, RecoveryRecord, SourcePatch};
     use std::fs;
     use std::path::Path;
 
@@ -777,6 +973,38 @@ mod tests {
     }
 
     #[test]
+    fn source_save_rejects_a_changed_baseline_instead_of_overwriting_it() {
+        assert!(validate_source_snapshot("original", "original").is_ok());
+        assert!(validate_source_snapshot("original", "changed elsewhere").unwrap_err().contains("changed outside the editor"));
+    }
+
+    #[test]
+    fn recovery_records_are_project_and_source_specific_and_validated() {
+        let root = std::env::temp_dir().join(format!("classroom-recovery-test-{}", uuid::Uuid::new_v4().simple()));
+        fs::create_dir_all(&root).unwrap();
+        let first = recovery_record_path(&root, "C:/project-a", "slides/lesson.html").unwrap();
+        let same = recovery_record_path(&root, "C:/project-a", "slides/lesson.html").unwrap();
+        let other_project = recovery_record_path(&root, "C:/project-b", "slides/lesson.html").unwrap();
+        let other_source = recovery_record_path(&root, "C:/project-a", "slides/other.html").unwrap();
+        assert_eq!(first, same);
+        assert_ne!(first, other_project);
+        assert_ne!(first, other_source);
+        let record = RecoveryRecord {
+            version: 1,
+            project_root: "C:/project-a".to_string(),
+            relative_path: "slides/lesson.html".to_string(),
+            baseline: "<h1>Before</h1>".to_string(),
+            content: "<h1>Draft</h1>".to_string(),
+            saved_at_ms: 42,
+        };
+        write_source_atomically(&first, &serde_json::to_string(&record).unwrap()).unwrap();
+        let recovered = read_recovery_record(&first).unwrap();
+        assert_eq!(recovered.content, "<h1>Draft</h1>");
+        assert_eq!(recovered.saved_at_ms, 42);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn annotation_documents_are_slide_specific_and_missing_files_load_empty() {
         let root = std::env::temp_dir().join(format!("classroom-annotation-test-{}", uuid::Uuid::new_v4().simple()));
         fs::create_dir_all(&root).unwrap();
@@ -804,6 +1032,87 @@ mod tests {
         assert_eq!(read_annotation_file(&first, "01-introduction.html", 0).unwrap(), Some(first_data));
 
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn annotation_validation_accepts_legacy_marks_and_bounded_geometry_marks() {
+        let legacy = serde_json::json!({
+            "version": 1, "slidePath": "deck.html", "slideIndex": 0,
+            "marks": [{"id":"old-mark","tool":"pen","color":"#e63746","width":3,"points":[{"x":0.2,"y":0.4,"pressure":0.5}]}]
+        }).to_string();
+        assert!(validate_annotation_document(&legacy, "deck.html", 0).is_ok());
+
+        let geometry = serde_json::json!({
+            "version": 1, "coordinateSpace": "slide", "slidePath": "deck.html", "slideIndex": 0,
+            "marks": [
+                {"id":"arc","tool":"arc","color":"#17212b","width":3,"geometry":{"direction":"clockwise"},"points":[{"x":0.5,"y":0.5,"pressure":1},{"x":0.7,"y":0.5,"pressure":1},{"x":0.5,"y":0.3,"pressure":1}]},
+                {"id":"angle","tool":"angle","color":"#e63746","width":3,"geometry":{"direction":"counterclockwise","radius":42},"points":[{"x":0.5,"y":0.5,"pressure":1},{"x":0.7,"y":0.5,"pressure":1},{"x":0.5,"y":0.3,"pressure":1}]}
+            ]
+        }).to_string();
+        assert!(validate_annotation_document(&geometry, "deck.html", 0).is_ok());
+
+        let invalid = serde_json::json!({
+            "version": 1, "slidePath": "deck.html", "slideIndex": 0,
+            "marks": [{"id":"bad-arc","tool":"arc","color":"#17212b","width":3,"geometry":{"direction":"sideways"},"points":[{"x":0.5,"y":0.5,"pressure":1},{"x":0.7,"y":0.5,"pressure":1},{"x":0.5,"y":0.3,"pressure":1}]}]
+        }).to_string();
+        assert!(validate_annotation_document(&invalid, "deck.html", 0).is_err());
+    }
+
+    #[test]
+    fn annotation_validation_accepts_only_bounded_and_compatible_line_measurements() {
+        let line = serde_json::json!({
+            "version": 1, "coordinateSpace": "slide", "slidePath": "deck.html", "slideIndex": 0,
+            "marks": [{"id":"ruler-line","tool":"line","color":"#17212b","width":3,"measurement":{"value":620.5,"unit":"CSS px"},"points":[{"x":0.1,"y":0.4,"pressure":1},{"x":0.8,"y":0.4,"pressure":1}]}]
+        }).to_string();
+        assert!(validate_annotation_document(&line, "deck.html", 0).is_ok());
+        let virtual_cm = line.replace("620.5,\"unit\":\"CSS px", "15.5125,\"unit\":\"cm");
+        assert!(validate_annotation_document(&virtual_cm, "deck.html", 0).is_ok());
+
+        for measurement in [
+            serde_json::json!({"value": 10.0, "unit": "degrees"}),
+            serde_json::json!({"value": 10_001.0, "unit": "CSS px"}),
+            serde_json::json!({"value": 10.0, "unit": "CSS px", "extra": true}),
+        ] {
+            let invalid = serde_json::json!({
+                "version": 1, "coordinateSpace": "slide", "slidePath": "deck.html", "slideIndex": 0,
+                "marks": [{"id":"bad-measurement","tool":"line","color":"#17212b","width":3,"measurement":measurement,"points":[{"x":0.1,"y":0.4,"pressure":1},{"x":0.8,"y":0.4,"pressure":1}]}]
+            }).to_string();
+            assert!(validate_annotation_document(&invalid, "deck.html", 0).is_err());
+        }
+    }
+
+    #[test]
+    fn annotation_validation_accepts_sectors_and_explicit_virtual_measurements() {
+        let sector = serde_json::json!({
+            "version": 1, "coordinateSpace": "slide", "slidePath": "deck.html", "slideIndex": 0,
+            "marks": [{"id":"sector","tool":"sector","color":"#17212b","width":3,"geometry":{"direction":"counterclockwise","radius":160,"degrees":60},"measurement":{"value":60,"unit":"degrees"},"points":[{"x":0.5,"y":0.5,"pressure":1},{"x":0.7,"y":0.5,"pressure":1},{"x":0.6,"y":0.3268,"pressure":1}]},
+                {"id":"circle","tool":"ellipse","color":"#17212b","width":3,"measurement":{"value":4,"unit":"cm"},"points":[{"x":0.4,"y":0.4,"pressure":1},{"x":0.6,"y":0.6,"pressure":1}]}]
+        }).to_string();
+        assert!(validate_annotation_document(&sector, "deck.html", 0).is_ok());
+
+        let invalid = serde_json::json!({
+            "version": 1, "coordinateSpace": "slide", "slidePath": "deck.html", "slideIndex": 0,
+            "marks": [{"id":"bad-angle","tool":"angle","color":"#17212b","width":3,"geometry":{"direction":"counterclockwise","radius":80},"measurement":{"value":60,"unit":"cm"},"points":[{"x":0.5,"y":0.5,"pressure":1},{"x":0.7,"y":0.5,"pressure":1},{"x":0.6,"y":0.3268,"pressure":1}]}]
+        }).to_string();
+        assert!(validate_annotation_document(&invalid, "deck.html", 0).is_err());
+    }
+
+    #[test]
+    fn annotation_validation_accepts_dimensions_and_construction_guides() {
+        let document = serde_json::json!({
+            "version": 1, "coordinateSpace": "slide", "slidePath": "deck.html", "slideIndex": 0,
+            "marks": [
+                {"id":"dimension","tool":"dimension","color":"#17212b","width":3,"measurement":{"value":5.0,"unit":"cm"},"points":[{"x":0.2,"y":0.4,"pressure":1},{"x":0.8,"y":0.4,"pressure":1}]},
+                {"id":"construction-guide","tool":"guide","color":"#e63746","width":2,"points":[{"x":0.2,"y":0.6,"pressure":1},{"x":0.8,"y":0.3,"pressure":1}]}
+            ]
+        }).to_string();
+        assert!(validate_annotation_document(&document, "deck.html", 0).is_ok());
+
+        let invalid = serde_json::json!({
+            "version": 1, "coordinateSpace": "slide", "slidePath": "deck.html", "slideIndex": 0,
+            "marks": [{"id":"dimension-no-value","tool":"dimension","color":"#17212b","width":3,"points":[{"x":0.2,"y":0.4,"pressure":1},{"x":0.8,"y":0.4,"pressure":1}]}]
+        }).to_string();
+        assert!(validate_annotation_document(&invalid, "deck.html", 0).is_err());
     }
 
     #[test]

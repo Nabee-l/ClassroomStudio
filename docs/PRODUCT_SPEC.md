@@ -22,13 +22,19 @@ Provide teachers with a Windows desktop application for opening, editing, and pr
 - Do not attempt to reproduce arbitrary HTML layouts in a separate rendering engine. Unsupported or ambiguous structures remain editable in source mode.
 - Persist accepted visual edits to the original HTML/CSS project with focused source changes, and provide undo/redo. Do not serialize a browser DOM back over the original document. Keep annotations independent of the slide source.
 - Track unsaved visual changes by slide/source identity. When navigation would discard unsaved changes, let the teacher save, discard, or stay; never silently lose them. Saved edits must reappear when returning to the slide.
+- Autosave unsaved source-editor drafts to a bounded, app-private recovery journal. Restore drafts only after review, show source conflicts, and never overwrite a changed source snapshot silently; writes to original source files remain explicit user actions.
+- Install and launch on supported Windows devices with a clear WebView2 runtime installation path and useful diagnostics when prerequisites are unavailable.
 
 ### Present and annotate
 
 - Provide fullscreen presentation, previous/next navigation, keyboard, touch, mouse, and stylus support; preserve deck interactions and animations.
 - Hide editing UI in presentation mode and show a floating teacher toolbar.
 - Provide pen, pencil, highlighter, eraser, undo/redo, lines, shapes, text, ruler, protractor, compass, and 45° and 30°/60° set squares. Geometry instruments are temporary; only explicitly committed lines, circles, arcs, angles, dimensions, measurements, and construction marks persist per slide.
+- Geometry instruments use slide-relative coordinates and a consistent virtual teaching scale of 40 slide CSS units per displayed centimetre (4 units per millimetre). Show cm/mm markings and degree measurements; do not imply physical centimetres or require board calibration. Zoom affects visual size only, not measurement values.
+- Display distances with familiar `cm` and `mm` notation only; do not prefix the visible unit labels with “virtual”. The fixed classroom scale remains internal and is not physical display calibration.
+- Provide resizable ruler endpoints anchored at the opposite end, resizable set-square corners that preserve their exact angles, adjustable 180°/360° protractors with distinct Angle/Arc/Sector operations, and a two-leg compass with a fixed center and separate radius and pencil-tip controls.
 - Provide an optional trusted-layer grid, configurable spacing, grid/common-angle/geometry-point snapping, and alignment guides. Add distance and angle measurements that remain consistent when presentation zoom changes. Measurement previews remain temporary until committed.
+- Provide direct dimension-line and construction-guide tools. Dimension values display in cm and angle values in degrees. Geometry snapping covers endpoints, midpoints, centers, and finite-line intersections.
 - Support pressure input when exposed by the device. Save annotations separately for each slide and provide distinct annotation and slide-interaction modes.
 
 ## Performance and Resource Usage

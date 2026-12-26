@@ -56,6 +56,12 @@ body { margin: 0; min-width: 320px; min-height: 100vh; }
 .visual-text-editor label { flex-basis: 100%; color: #99b0bc; font-size: .72rem; }
 .visual-text-editor textarea { flex-basis: 100%; min-height: 74px; padding: 8px; border: 1px solid #3b5361; border-radius: 7px; background: #101820; color: #eaf0f4; font: inherit; resize: vertical; }
 .visual-save-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 12px 0; padding: 10px 12px; border: 1px solid #4c796f; border-radius: 9px; background: #132620; color: #c6eee4; font-size: .82rem; }
+.recovery-panel { display: grid; gap: 10px; margin: 12px 0; padding: 12px 14px; border: 1px solid #8a7142; border-radius: 10px; background: #292318; color: #f1e5c8; font-size: .86rem; }
+.recovery-panel > div:first-child { display: grid; gap: 4px; }
+.recovery-panel > div:first-child span { color: #c8bea7; }
+.recovery-draft-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.recovery-draft-row > span { flex: 1 1 240px; overflow-wrap: anywhere; }
+.recovery-conflict { margin: 10px 0; padding: 10px 12px; border: 1px solid #ad675d; border-radius: 8px; background: #321d1b; color: #ffd6d1; }
 .visual-navigation-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px; background: #05090dcc; }
 .visual-navigation-prompt { width: min(520px, 100%); padding: 22px; border: 1px solid #476070; border-radius: 14px; background: #172630; box-shadow: 0 20px 70px #0009; }
 .visual-navigation-prompt h3 { margin: 0 0 9px; }
