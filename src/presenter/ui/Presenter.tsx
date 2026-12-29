@@ -95,6 +95,10 @@ export function Presenter() {
   const [slideViewport, setSlideViewport] = useState<SlideViewportMetrics | null>(null);
   const [zoom, setZoom] = useState(100);
   const [error, setError] = useState('');
+  const [theme] = useState<'light' | 'dark'>(() => {
+    try { return localStorage.getItem('classroom-presenter-studio-theme-v1') === 'light' ? 'light' : 'dark'; }
+    catch { return 'dark'; }
+  });
 
   const activeSlide = params?.files[index];
   useEffect(() => {
@@ -210,7 +214,7 @@ export function Presenter() {
   if (!params || !activeSlide) return <main className="present-error">This presentation link is invalid or expired.</main>;
 
   return (
-    <main className="presenter">
+    <main className="presenter" data-theme={theme}>
       {params.layout === 'iframe' && <div id="presenter-dock-host" className="presenter-dock-host" />}
       {params.layout === 'iframe' ? (
         <div className="presentation-surface" style={{ transform: `scale(${zoom / 100})` }}>
@@ -235,16 +239,24 @@ export function Presenter() {
 
       <aside className="teacher-toolbar" aria-label="Presentation controls">
         {params.layout === 'iframe' && <>
-          <button onClick={() => setZoom((current) => Math.max(60, current - 10))} disabled={zoom <= 60} aria-label="Zoom out">−</button>
-          <span aria-live="polite">{zoom}%</span>
-          <button onClick={() => setZoom((current) => Math.min(200, current + 10))} disabled={zoom >= 200} aria-label="Zoom in">+</button>
-          <button onClick={() => setZoom(100)} disabled={zoom === 100} aria-label="Reset zoom">100%</button>
-          <button onClick={() => navigate(-1)} disabled={params.files.length > 1 ? index === 0 : !!deckState && deckState.index === 0} aria-label="Previous slide">‹</button>
-          <span>{params.files.length > 1 ? `${index + 1} / ${params.files.length}` : deckState && deckState.count > 1 ? `${deckState.index + 1} / ${deckState.count}` : activeSlide.title}</span>
-          <button onClick={() => navigate(1)} disabled={params.files.length > 1 ? index >= params.files.length - 1 : !!deckState && deckState.index >= deckState.count - 1} aria-label="Next slide">›</button>
-          <button onClick={() => document.documentElement.requestFullscreen().catch(() => undefined)} aria-label="Fullscreen">⛶</button>
+          <div className="teacher-toolbar-group" aria-label="Zoom controls">
+            <button onClick={() => setZoom((current) => Math.max(60, current - 10))} disabled={zoom <= 60} aria-label="Zoom out" title="Zoom out">−</button>
+            <span aria-live="polite">{zoom}%</span>
+            <button onClick={() => setZoom((current) => Math.min(200, current + 10))} disabled={zoom >= 200} aria-label="Zoom in" title="Zoom in">+</button>
+            <button onClick={() => setZoom(100)} disabled={zoom === 100} aria-label="Reset zoom" title="Reset zoom">100%</button>
+          </div>
+          <span className="teacher-toolbar-divider" aria-hidden="true" />
+          <div className="teacher-toolbar-group" aria-label="Slide navigation">
+            <button onClick={() => navigate(-1)} disabled={params.files.length > 1 ? index === 0 : !!deckState && deckState.index === 0} aria-label="Previous slide" title="Previous slide">‹</button>
+            <span className="teacher-slide-counter">{params.files.length > 1 ? `${index + 1} / ${params.files.length}` : deckState && deckState.count > 1 ? `${deckState.index + 1} / ${deckState.count}` : activeSlide.title}</span>
+            <button onClick={() => navigate(1)} disabled={params.files.length > 1 ? index >= params.files.length - 1 : !!deckState && deckState.index >= deckState.count - 1} aria-label="Next slide" title="Next slide">›</button>
+          </div>
+          <span className="teacher-toolbar-divider" aria-hidden="true" />
+          <div className="teacher-toolbar-group" aria-label="Presentation display">
+            <button onClick={() => document.documentElement.requestFullscreen().catch(() => undefined)} aria-label="Fullscreen" title="Fullscreen">⛶</button>
+          </div>
         </>}
-        <button className="exit-present" onClick={() => void exitPresentation()} aria-label="Exit presentation">×</button>
+        <button className="exit-present" onClick={() => void exitPresentation()} aria-label="Exit presentation" title="Exit presentation">×</button>
       </aside>
       {error && <output className="present-error">{error}</output>}
     </main>

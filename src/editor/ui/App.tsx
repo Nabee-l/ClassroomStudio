@@ -4,6 +4,9 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import type { PreviewProject, VisualEditCapabilities, VisualPendingEdit, VisualSelectionNode, VisualStyleState } from '../../types';
 import { buildVisualSourcePatches, invertVisualSourcePatches } from '../source-patches.mjs';
 import type { SourcePatch } from '../source-patches.mjs';
+import { loadStudioRecents, persistStudioTheme, readStudioTheme, rememberStudioDeck, StudioHome, StudioThemeControls } from './StudioHome';
+import type { StudioRecentDeck, StudioTheme } from './StudioHome';
+import './DeckWorkspace.css';
 
 const MonacoSourceEditor = lazy(() => import('./MonacoSourceEditor').then((module) => ({ default: module.MonacoSourceEditor })));
 const SAVED_VISUAL_HISTORY_LIMIT = 20;
@@ -189,6 +192,7 @@ interface PresentationReturnState {
   version: 1;
   selectedSlide: number;
   layout: 'iframe' | 'webview';
+  workspaceLayout: 'single' | 'split';
   manualSelector: string;
   appliedSelector: string;
   editorOpen: boolean;
@@ -208,6 +212,7 @@ function readPresentationReturnState(): PresentationReturnState | null {
     const value = state as Record<string, unknown>;
     if (value.version !== 1 || !Number.isInteger(value.selectedSlide) || Number(value.selectedSlide) < 0
       || !['iframe', 'webview'].includes(String(value.layout))
+      || !['single', 'split'].includes(String(value.workspaceLayout))
       || typeof value.manualSelector !== 'string' || value.manualSelector.length > 2048
       || typeof value.appliedSelector !== 'string' || value.appliedSelector.length > 2048
       || typeof value.editorOpen !== 'boolean' || typeof value.sourcePath !== 'string' || value.sourcePath.length > 4096
@@ -224,6 +229,8 @@ export function App() {
   const [project, setProject] = useState<PreviewProject | null>(null);
   const [selectedSlide, setSelectedSlide] = useState(0);
   const [layout, setLayout] = useState<'iframe' | 'webview'>('iframe');
+  const [workspaceLayout, setWorkspaceLayout] = useState<'single' | 'split'>('single');
+  const [studioTheme, setStudioTheme] = useState<StudioTheme>(readStudioTheme);
   const [manualSelector, setManualSelector] = useState('');
   const [appliedSelector, setAppliedSelector] = useState('');
   const [editorOpen, setEditorOpen] = useState(false);
@@ -255,6 +262,7 @@ export function App() {
   const [savedVisualRedo, setSavedVisualRedo] = useState<SavedVisualTransaction[]>([]);
   const [pendingRecovery, setPendingRecovery] = useState<RecoveryDraft[]>([]);
   const [recoveryConflict, setRecoveryConflict] = useState(false);
+  const [recentDecks, setRecentDecks] = useState<StudioRecentDeck[]>(loadStudioRecents);
   const recoverySaveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const recoveryTimerRef = useRef<number | null>(null);
   const textEditorRef = useRef<HTMLTextAreaElement>(null);
@@ -283,6 +291,7 @@ export function App() {
         setProject(opened);
         setSelectedSlide(slideIndex);
         setLayout(snapshot.layout);
+        setWorkspaceLayout(snapshot.workspaceLayout);
         setManualSelector(snapshot.manualSelector);
         setAppliedSelector(snapshot.appliedSelector);
         setEditorOpen(snapshot.editorOpen && !!sourcePath);
@@ -319,6 +328,17 @@ export function App() {
     void restoreWorkspace();
     return () => { current = false; };
   }, [restoringPresentation]);
+
+  useEffect(() => {
+    if (project) return;
+    function onStudioShortcut(event: KeyboardEvent) {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'o' || isTextEditingTarget(event.target) || busy) return;
+      event.preventDefault();
+      void openProject(false);
+    }
+    window.addEventListener('keydown', onStudioShortcut);
+    return () => window.removeEventListener('keydown', onStudioShortcut);
+  }, [project, busy, sourceDirty, visualChanges, visualMappingBlocked]);
 
   useEffect(() => {
     if (!project || !isTauri() || !sourceDirty || !sourcePath || sourceLoading || sourceSaving || sourceText === sourceBaseline) return;
@@ -627,6 +647,7 @@ export function App() {
       version: 1,
       selectedSlide,
       layout,
+      workspaceLayout,
       manualSelector,
       appliedSelector,
       editorOpen,
@@ -643,15 +664,19 @@ export function App() {
     window.location.assign(makePresentationUrl());
   }
 
-  function makePresentationUrl(): string {
-    if (!project || !activeSlide) return '/';
+  function makePresentationUrl(
+    targetProject: PreviewProject | null = project,
+    targetSlide = selectedSlide,
+    targetSelector = appliedSelector,
+  ): string {
+    if (!targetProject || !targetProject.slides[targetSlide]) return '/';
     const query = new URLSearchParams({
       layout,
-      entry: activeSlide.path,
-      base: projectBase(project.entryUrl),
-      files: JSON.stringify(project.slides),
-      selected: String(selectedSlide),
-      selector: appliedSelector,
+      entry: targetProject.slides[targetSlide].path,
+      base: projectBase(targetProject.entryUrl),
+      files: JSON.stringify(targetProject.slides),
+      selected: String(targetSlide),
+      selector: targetSelector,
     });
     return `/present.html?${query.toString()}`;
   }
@@ -697,38 +722,56 @@ export function App() {
     previewFrame.current.contentWindow.postMessage({ type: 'classroom:editor-toggle', version: 1, enabled }, new URL(project.entryUrl).origin);
   }
 
-  async function openProject(directory: boolean) {
-    if (!isTauri()) {
-      setError('Open this prototype in its Tauri desktop window to select local projects.');
+  async function loadSelectedProject(selected: string, directory: boolean, presentImmediately = false): Promise<void> {
+    if (sourceDirty) {
+      setError('Save or discard source-editor changes before opening another project.');
+      return;
+    }
+    if (hasUnsavedVisualChanges()) {
+      setError('Save or discard visual changes before opening another project.');
+      return;
+    }
+    const opened = await invoke<PreviewProject>('start_preview', { selectedPath: selected });
+    const fileLabel = selected.split(/[\\/]/).filter(Boolean).at(-1) ?? opened.rootName;
+    const deckTitle = directory ? opened.rootName : fileLabel.replace(/\.html?$/i, '') || fileLabel;
+    setRecentDecks((current) => rememberStudioDeck({
+      path: selected,
+      directory,
+      title: deckTitle,
+      slideTitle: opened.slides[0]?.title || deckTitle,
+      slideCount: opened.slides.length,
+      openedAt: Date.now(),
+    }, current));
+    const initialSourcePath = opened.sources.find((source) => source.path === opened.slides[0]?.path)?.path ?? opened.sources[0]?.path ?? '';
+    if (presentImmediately) {
+      const returnState: PresentationReturnState = {
+        version: 1,
+        selectedSlide: 0,
+        layout,
+        workspaceLayout: 'single',
+        manualSelector: opened.slideSelector,
+        appliedSelector: opened.slideSelector,
+        editorOpen: false,
+        sourcePath: initialSourcePath,
+        previewRevision: 0,
+        selectionMode: false,
+      };
+      try {
+        sessionStorage.setItem(PRESENTATION_RETURN_KEY, JSON.stringify(returnState));
+      } catch (cause) {
+        setError(`Could not preserve the Studio state before presenting: ${cause instanceof Error ? cause.message : String(cause)}`);
+        return;
+      }
+      window.location.assign(makePresentationUrl(opened, 0, opened.slideSelector));
       return;
     }
 
-    setError('');
-    setBusy(true);
-    try {
-      const selected = await open({
-        directory,
-        multiple: false,
-        ...(directory ? {} : { filters: [{ name: 'HTML presentations', extensions: ['html', 'htm'] }] }),
-        title: directory ? 'Open presentation folder' : 'Open HTML presentation',
-      });
-      if (typeof selected !== 'string') return;
-      if (sourceDirty) {
-        setError('Save or discard source-editor changes before opening another project.');
-        return;
-      }
-      if (hasUnsavedVisualChanges()) {
-        setError('Save or discard visual changes before opening another project.');
-        return;
-      }
-      const opened = await invoke<PreviewProject>('start_preview', { selectedPath: selected });
       setProject(opened);
       setSavedVisualUndo([]);
       setSavedVisualRedo([]);
       setSelectedSlide(0);
       setManualSelector(opened.slideSelector);
       setAppliedSelector(opened.slideSelector);
-      const initialSourcePath = opened.sources.find((source) => source.path === opened.slides[0]?.path)?.path ?? opened.sources[0]?.path ?? '';
       setSourcePath(initialSourcePath);
       setSourceText('');
       setSourceBaseline('');
@@ -754,6 +797,37 @@ export function App() {
         }
         setPendingRecovery(available);
       }
+  }
+
+  async function openProject(directory: boolean) {
+    if (!isTauri()) {
+      setError('Open this prototype in its Tauri desktop window to select local projects.');
+      return;
+    }
+
+    setError('');
+    setBusy(true);
+    try {
+      const selected = await open({
+        directory,
+        multiple: false,
+        ...(directory ? {} : { filters: [{ name: 'HTML presentations', extensions: ['html', 'htm'] }] }),
+        title: directory ? 'Open presentation folder' : 'Open HTML presentation',
+      });
+      if (typeof selected !== 'string') return;
+      await loadSelectedProject(selected, directory);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openRecentDeck(deck: StudioRecentDeck, mode: 'workspace' | 'present') {
+    setError('');
+    setBusy(true);
+    try {
+      await loadSelectedProject(deck.path, deck.directory, mode === 'present');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -877,9 +951,11 @@ export function App() {
   async function toggleSourceEditor() {
     if (editorOpen) {
       setEditorOpen(false);
+      if (workspaceLayout === 'split') setWorkspaceLayout('single');
       return;
     }
     setEditorOpen(true);
+    setWorkspaceLayout('split');
     if (sourcePath && !sourceDirty) await loadSource(sourcePath);
   }
 
@@ -909,51 +985,48 @@ export function App() {
     return <main className="workspace"><section className="welcome-panel"><p className="status">Returning to your presentation workspace…</p></section></main>;
   }
 
+  if (!project) {
+    return <StudioHome
+      recents={recentDecks}
+      theme={studioTheme}
+      busy={busy}
+      error={error}
+      onThemeChange={(theme) => { setStudioTheme(theme); persistStudioTheme(theme); }}
+      onOpenFile={() => void openProject(false)}
+      onOpenFolder={() => void openProject(true)}
+      onOpenRecent={(deck, mode) => void openRecentDeck(deck, mode)}
+    />;
+  }
+
   return (
-    <main className="workspace">
-      <header className="topbar">
-        <div className="brand"><span className="brand-mark">C</span><span>Classroom Presenter</span></div>
-        <span className="mode-label">Milestone 3 · Visual editing</span>
-      </header>
-
-      <section className="welcome-panel">
-        <p className="eyebrow">Windows classroom presentation app</p>
-        <h1>Open a presentation</h1>
-        <p className="lede">Preview original HTML with its local styling and assets. Files stay in their project folder.</p>
-        <div className="open-actions">
-          <button className="button button-primary" disabled={busy} onClick={() => void openProject(false)}>
-            Open HTML file
-          </button>
-          <button className="button button-secondary" disabled={busy} onClick={() => void openProject(true)}>
-            Open presentation folder
-          </button>
-        </div>
-        {busy && <p className="status">Indexing HTML files…</p>}
-        {error && <p className="error" role="alert">{error}</p>}
-      </section>
-
+    <main className={`workspace deck-workspace-shell theme-${studioTheme}`}>
       {project && activeSlide && (
-        <section className="project-panel">
-          <div className="project-heading">
-            <div>
-              <p className="eyebrow">{project.rootName}</p>
-              <h2>{activeSlide.title || activeSlide.path}</h2>
+        <section className={`project-panel deck-workspace ${editorOpen && workspaceLayout === 'split' ? 'is-split' : 'is-single'}`} data-theme={studioTheme}>
+          <header className="deck-workspace-header">
+            <div className="deck-workspace-heading">
+              <button className="deck-open-button" type="button" disabled={busy} onClick={() => void openProject(false)} title="Open another HTML presentation">
+                <span aria-hidden="true">←</span><span>Open</span>
+              </button>
+              <div className="deck-active-title">
+                <span className="deck-project-name">{project.rootName}</span>
+                <strong>{String(selectedSlide + 1).padStart(2, '0')} · {activeSlide.title || activeSlide.path}</strong>
+                <span className="deck-slide-count">{project.slides.length} {project.slides.length === 1 ? 'slide' : 'slides'}</span>
+              </div>
             </div>
-            <div className="present-actions">
-              {project.sources.length > 0 && (
-                <button className="button button-secondary" onClick={() => void toggleSourceEditor()}>
-                  {editorOpen ? 'Close source editor' : 'Edit source'}
-                </button>
-              )}
-              <label className="layout-choice">
-                <span>Preview layout</span>
-                <select value={layout} onChange={(event) => setLayout(event.target.value as 'iframe' | 'webview')}>
-                  <option value="iframe">One WebView + sandboxed iframe</option>
-                  <option value="webview">Separate preview WebView</option>
-                </select>
-              </label>
-              <button className="button button-primary" onClick={startPresentation}>Present</button>
+            <div className="deck-header-actions">
+              <button className={`deck-header-tool${selectionMode ? ' is-active' : ''}`} type="button" aria-pressed={selectionMode} disabled={selectionMode && hasUnsavedVisualChanges()} onClick={() => { setSelectedElement(null); setEditCapabilities(null); setSelectionMode((enabled) => !enabled); }}>
+                <span aria-hidden="true">⌖</span><span>{selectionMode ? 'Selecting' : 'Select element'}</span>
+              </button>
+              {project.sources.length > 0 && <button className="deck-header-tool" type="button" onClick={() => void toggleSourceEditor()}><span aria-hidden="true">{editorOpen ? '×' : '</>'}</span><span>{editorOpen ? 'Close source' : 'Edit source'}</span></button>}
+              <StudioThemeControls theme={studioTheme} onChange={(theme) => { setStudioTheme(theme); persistStudioTheme(theme); }} />
+              <button className="deck-present-button" type="button" disabled={busy} onClick={startPresentation}><span aria-hidden="true">▶</span><span>Present</span></button>
             </div>
+          </header>
+
+          <div className="deck-status-strip">
+            <p id="deck-inspector-status" role="status">{selectionMode ? selectionHelp(editCapabilities) : 'Turn on Select element to inspect or edit elements directly on the slide.'}</p>
+            {error && <span className="deck-inline-error" role="alert">{error}</span>}
+            {busy && <span className="deck-busy-status" role="status">Opening presentation…</span>}
           </div>
 
           {pendingRecovery.length > 0 && (
@@ -968,6 +1041,7 @@ export function App() {
           )}
           {recoveryConflict && <p className="recovery-conflict" role="alert">The source changed after this recovery draft was saved. ClassroomStudio will not overwrite it. Reload the current source and reconcile the recovered text before saving.</p>}
 
+          <div className={`deck-workspace-content${editorOpen && workspaceLayout === 'split' ? ' is-split' : ''}`}>
           {editorOpen && sourcePath && (
             <section className="source-editor-panel" aria-label="HTML, CSS, and JavaScript source editor">
               <div className="source-editor-toolbar">
@@ -1009,6 +1083,32 @@ export function App() {
             </section>
           )}
 
+          <div className="deck-preview-column">
+          <div className="deck-stage-workspace">
+          <nav className="slide-rail" aria-label="HTML slide files">
+            {project.slides.map((slide, index) => (
+              <button
+                key={slide.path}
+                className={`slide-card${index === selectedSlide ? ' is-selected' : ''}`}
+                onClick={() => requestSlideChange(index)}
+                aria-current={index === selectedSlide ? 'page' : undefined}
+                aria-label={`Slide ${index + 1}: ${slide.title || slide.path}`}
+                title={slide.title || slide.path}
+              >
+                <span className="slide-thumb" aria-hidden="true">
+                  <iframe
+                    title=""
+                    src={previewUrl(project.entryUrl, slide.path, '', true, previewRevision)}
+                    loading="lazy"
+                    sandbox="allow-same-origin"
+                    tabIndex={-1}
+                  />
+                </span>
+                <span className="slide-card-meta"><span className="slide-card-number">{String(index + 1).padStart(2, '0')}</span><span className="slide-card-title">{slide.title || slide.path}</span></span>
+              </button>
+            ))}
+          </nav>
+          <div className="deck-stage-main">
           {hasUnsavedVisualChanges() && (
             <div className="visual-save-bar" role="status">
               <span>{visualMappingBlocked ? 'Some visual changes cannot be mapped safely.' : `${visualChanges.length} element${visualChanges.length === 1 ? '' : 's'} have unsaved visual changes.`}</span>
@@ -1021,15 +1121,6 @@ export function App() {
           )}
 
           <div className="canvas-selection-toolbar" aria-label="Canvas selection controls">
-            <button
-              className={`button ${selectionMode ? 'button-primary' : 'button-secondary'}`}
-              aria-pressed={selectionMode}
-                disabled={selectionMode && hasUnsavedVisualChanges()}
-                title={selectionMode && hasUnsavedVisualChanges() ? 'Save or discard visual changes before exiting selection mode.' : undefined}
-              onClick={() => { setSelectedElement(null); setEditCapabilities(null); setSelectionMode((enabled) => !enabled); }}
-            >
-              {selectionMode ? 'Exit selection mode' : 'Select element'}
-            </button>
             {selectionMode ? (
               <>
                 <span className="canvas-selection-hint">Click an element in the preview. Deck interactions are paused while selecting.</span>
@@ -1128,6 +1219,10 @@ export function App() {
               allow="fullscreen; autoplay"
             />
           </div>
+          </div>
+          </div>
+          </div>
+          </div>
 
           {project.slides.length === 1 && (
             <div className="manual-selector-row">
@@ -1143,29 +1238,6 @@ export function App() {
             </div>
           )}
 
-          <nav className="slide-rail" aria-label="HTML slide files">
-            {project.slides.map((slide, index) => (
-              <button
-                key={slide.path}
-                className={`slide-card${index === selectedSlide ? ' is-selected' : ''}`}
-                onClick={() => requestSlideChange(index)}
-                title={slide.path}
-              >
-                <span className="slide-thumb" aria-hidden="true">
-                  <iframe
-                    title=""
-                    src={previewUrl(project.entryUrl, slide.path, '', true, previewRevision)}
-                    loading="lazy"
-                    sandbox="allow-same-origin"
-                    tabIndex={-1}
-                  />
-                </span>
-                <span className="slide-card-number">{String(index + 1).padStart(2, '0')}</span>
-                <span className="slide-card-title">{slide.title || slide.path}</span>
-                <span className="slide-card-path">{slide.path}</span>
-              </button>
-            ))}
-          </nav>
           <p className="notice">Thumbnail frames are lazy-loaded and sandboxed without JavaScript. They appear in editing mode only and are not mounted in the presentation entry point.</p>
         </section>
       )}

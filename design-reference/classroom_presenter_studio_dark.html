@@ -1,0 +1,406 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Classroom Presenter Studio (Dark)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            'studio-canvas': 'var(--studio-canvas)',
+            'studio-card': 'var(--studio-card)',
+            'studio-well': 'var(--studio-well)',
+            'studio-ink': 'var(--studio-ink)',
+            'studio-muted': 'var(--studio-muted)',
+            'studio-border': 'var(--studio-border)',
+            'studio-accent': 'var(--studio-accent)',
+            'studio-accent-hover': 'var(--studio-accent-hover)',
+            'studio-accent-text': 'var(--studio-accent-text)',
+            'studio-on-accent': 'var(--studio-on-accent)',
+            'studio-cobalt': 'var(--studio-cobalt)',
+            'studio-emerald': 'var(--studio-emerald)',
+            'studio-emerald-surface': 'var(--studio-emerald-surface)',
+            'studio-stage': 'var(--studio-stage)',
+            'studio-stage-ink': 'var(--studio-stage-ink)',
+            'studio-stage-muted': 'var(--studio-stage-muted)',
+            'studio-stage-accent': 'var(--studio-stage-accent)',
+          },
+          fontFamily: {
+            'editorial': ['"Be Vietnam Pro"', 'sans-serif'],
+            'ui': ['"Plus Jakarta Sans"', 'sans-serif'],
+            'mono': ['"JetBrains Mono"', 'monospace'],
+          },
+          fontSize: {
+            'hero': ['48px', { lineHeight: '52px', letterSpacing: '-1.2px', fontWeight: '700' }],
+            'title-xl': ['24px', { lineHeight: '30px', letterSpacing: '-0.4px', fontWeight: '600' }],
+            'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+            'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+            'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+            'label-lg': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+            'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '600' }],
+            'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+          },
+          borderRadius: {
+            'sm': '6px',
+            'md': '10px',
+            'lg': '16px',
+            'xl': '20px',
+            'full': '9999px',
+          },
+          spacing: {
+            'xs': '4px',
+            'sm': '8px',
+            'md': '16px',
+            'lg': '24px',
+            'xl': '32px',
+            '2xl': '48px',
+          }
+        }
+      }
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    :root {
+      --studio-canvas: #F5F2EB;
+      --studio-card: #FFFFFF;
+      --studio-well: #ECE7DD;
+      --studio-ink: #141413;
+      --studio-muted: #57534E;
+      --studio-border: #DCD6CA;
+      --studio-accent: #B92B15;
+      --studio-accent-hover: #9A2210;
+      --studio-accent-text: #B92B15;
+      --studio-on-accent: #FFFFFF;
+      --studio-cobalt: #1D4ED8;
+      --studio-emerald: #0D665F;
+      --studio-emerald-surface: #0D665F;
+      --studio-stage: #18181B;
+      --studio-stage-ink: #F4F4F5;
+      --studio-stage-muted: #DCD6CA;
+      --studio-stage-accent: #FF7A63;
+    }
+    :root.dark {
+      --studio-canvas: #121110;
+      --studio-card: #1A1917;
+      --studio-well: #242220;
+      --studio-ink: #F3EFE6;
+      --studio-muted: #ABA49A;
+      --studio-border: #322F2B;
+      --studio-accent: #C8371E;
+      --studio-accent-hover: #DF462B;
+      --studio-accent-text: #FF7A63;
+      --studio-on-accent: #FFFFFF;
+      --studio-cobalt: #7CA4FF;
+      --studio-emerald: #4FD1C5;
+      --studio-emerald-surface: #0D665F;
+      --studio-stage: #0B0B0A;
+      --studio-stage-ink: #F3EFE6;
+      --studio-stage-muted: #ABA49A;
+      --studio-stage-accent: #FF7A63;
+    }
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-studio-canvas text-studio-ink font-ui antialiased selection:bg-studio-accent selection:text-studio-on-accent">
+
+  <div class="min-h-[1024px] bg-studio-canvas text-studio-ink flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Unified Studio Header -->
+    <header class="h-16 px-xl border-b border-studio-border bg-studio-canvas flex items-center justify-between gap-lg">
+      <div class="flex items-center gap-sm">
+        <div class="w-8 h-8 rounded-md bg-studio-ink text-studio-card flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">co_present</span>
+        </div>
+        <span class="font-ui text-title-md text-studio-ink" data-design-text-token="title-md">Classroom Presenter</span>
+        <span class="px-sm py-xs rounded-sm bg-studio-well text-studio-muted font-mono text-mono-sm" data-design-text-token="mono-sm">STUDIO</span>
+      </div>
+
+      <!-- Display & Settings -->
+      <div class="flex items-center gap-sm">
+        <div role="group" aria-label="Color theme" class="inline-flex items-center gap-xs p-xs rounded-md bg-studio-well border border-studio-border">
+          <button id="theme-light-btn" type="button" aria-pressed="false" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-studio-muted hover:text-studio-ink font-ui text-label-sm transition-colors">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">light_mode</span>
+            <span data-design-text-token="label-sm">Light</span>
+          </button>
+          <button id="theme-dark-btn" type="button" aria-pressed="true" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-studio-card text-studio-ink font-ui text-label-sm transition-colors">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">dark_mode</span>
+            <span data-design-text-token="label-sm">Dark</span>
+          </button>
+        </div>
+
+        <button type="button" aria-label="Studio Preferences" class="inline-flex items-center justify-center w-9 h-9 rounded-md border border-studio-border bg-studio-card text-studio-muted hover:text-studio-ink transition-colors">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">tune</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Studio Stage -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-xl py-xl flex flex-col gap-2xl justify-center">
+
+      <!-- Asymmetric Hero Split -->
+      <section class="grid grid-cols-12 gap-xl items-stretch">
+
+        <!-- Left 7 Cols: Editorial Intro & Dropzone -->
+        <div class="col-span-12 lg:col-span-7 flex flex-col justify-between gap-lg">
+          <div class="flex flex-col gap-md">
+            
+            <h1 class="font-editorial text-hero text-studio-ink text-balance" data-design-text-token="hero">Open a presentation</h1>
+            <p class="font-ui text-body-lg text-studio-muted text-pretty max-w-prose" data-design-text-token="body-lg">Preview original HTML with its local styling and assets. Files stay in their project folder.</p>
+          </div>
+
+          <!-- Tactile Dropzone Well -->
+          <div id="studio-dropzone" class="rounded-lg border-2 border-dashed border-studio-border bg-studio-card p-lg flex flex-col gap-md transition-colors">
+            <div class="flex flex-wrap items-center justify-between gap-md">
+              <div class="flex items-center gap-md">
+                <div class="w-11 h-11 rounded-md bg-studio-well text-studio-ink flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-title-xl" aria-hidden="true">upload_file</span>
+                </div>
+                <div class="flex flex-col">
+                  <span class="font-ui text-title-md text-studio-ink" data-design-text-token="title-md">Drop an .html file or project folder</span>
+                  
+                </div>
+              </div>
+              <span class="font-mono text-mono-sm text-studio-muted px-sm py-xs rounded-sm bg-studio-well" data-design-text-token="mono-sm">Ctrl+O</span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-md pt-xs">
+              <button type="button" class="inline-flex items-center justify-center gap-sm px-lg py-sm rounded-md bg-studio-accent hover:bg-studio-accent-hover text-studio-on-accent font-ui text-label-lg transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-accent-text">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">draft</span>
+                <span data-design-text-token="label-lg">Open HTML file</span>
+              </button>
+
+              <button type="button" class="inline-flex items-center justify-center gap-sm px-lg py-sm rounded-md bg-studio-well hover:bg-studio-border text-studio-ink font-ui text-label-lg transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-ink">
+                <span class="material-symbols-outlined text-title-md text-studio-muted" aria-hidden="true">folder_open</span>
+                <span data-design-text-token="label-lg">Open presentation folder</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right 5 Cols: Live Stage Preview Card -->
+        <aside class="col-span-12 lg:col-span-5 bg-studio-card border border-studio-border rounded-xl p-lg flex flex-col justify-between gap-md">
+          <div class="flex items-center justify-between gap-sm">
+            <span id="preview-course" class="px-sm py-xs rounded-sm bg-studio-well text-studio-emerald font-mono text-mono-sm" data-design-text-token="mono-sm">BIO 101</span>
+            <span id="preview-slides" class="font-mono text-mono-sm text-studio-muted tabular-nums" data-design-text-token="mono-sm">01 / 24 SLIDES</span>
+          </div>
+
+          <!-- Miniature Live Slide Canvas -->
+          <div id="preview-stage" class="rounded-lg bg-studio-stage text-studio-stage-ink p-lg aspect-video flex flex-col justify-between border border-studio-border overflow-hidden">
+            <div class="flex items-center justify-between">
+              <span id="preview-tag" class="font-mono text-mono-sm text-studio-stage-accent" data-design-text-token="mono-sm">LECTURE 04</span>
+              <span class="material-symbols-outlined text-title-md text-studio-stage-ink" aria-hidden="true">biotech</span>
+            </div>
+            <div class="flex flex-col gap-xs">
+              <h2 id="preview-slide-title" class="font-editorial text-title-xl text-studio-stage-ink" data-design-text-token="title-xl">Mitosis &amp; Cell Division</h2>
+              <p id="preview-slide-sub" class="font-ui text-body-md text-studio-stage-muted" data-design-text-token="body-md">Prophase through cytokinesis in eukaryotic cells</p>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-sm">
+            <div class="flex flex-col">
+              <span id="preview-file" class="font-ui text-title-md text-studio-ink" data-design-text-token="title-md">Cell Biology — Mitosis &amp; Meiosis.html</span>
+              <span id="preview-path" class="font-mono text-mono-sm text-studio-muted" data-design-text-token="mono-sm">~/Lectures/Bio-101/index.html</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-sm pt-xs">
+              <button type="button" class="inline-flex items-center justify-center gap-xs px-md py-sm rounded-md bg-studio-ink text-studio-card font-ui text-label-lg hover:opacity-90 transition-opacity">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">play_arrow</span>
+                <span data-design-text-token="label-lg">Present Now</span>
+              </button>
+              <button type="button" class="inline-flex items-center justify-center gap-xs px-md py-sm rounded-md border border-studio-border bg-studio-well text-studio-ink font-ui text-label-lg hover:bg-studio-border transition-colors">
+                <span class="material-symbols-outlined text-title-md text-studio-muted" aria-hidden="true">splitscreen</span>
+                <span data-design-text-token="label-lg">Speaker View</span>
+              </button>
+            </div>
+          </div>
+        </aside>
+
+      </section>
+
+      <!-- Bottom Visual Deck Shelf -->
+      <section class="flex flex-col gap-md" aria-labelledby="shelf-heading">
+        <div class="flex items-center justify-between">
+          <h2 id="shelf-heading" class="font-ui text-label-sm text-studio-muted uppercase" data-design-text-token="label-sm">Your Classroom Decks</h2>
+          <span class="font-mono text-mono-sm text-studio-muted" data-design-text-token="mono-sm">3 local folders linked</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-lg items-stretch">
+
+          <!-- Deck 1 -->
+          <button type="button" data-deck="bio" class="deck-card h-full text-left bg-studio-card border-2 border-studio-ink rounded-lg p-md flex flex-col justify-between gap-md transition-colors hover:bg-studio-well">
+            <div class="rounded-md bg-studio-stage text-studio-stage-ink p-md aspect-video w-full flex flex-col justify-between border border-studio-border">
+              <div class="flex items-center justify-between">
+                <span class="font-mono text-mono-sm text-studio-stage-accent" data-design-text-token="mono-sm">BIO 101</span>
+                <span class="material-symbols-outlined text-body-lg text-studio-stage-ink" aria-hidden="true">biotech</span>
+              </div>
+              <span class="font-editorial text-title-xl text-studio-stage-ink" data-design-text-token="title-xl">Mitosis &amp; Meiosis</span>
+            </div>
+            <div class="flex items-center justify-between gap-sm w-full">
+              <div class="flex flex-col min-w-0">
+                <span class="font-ui text-title-md text-studio-ink" data-design-text-token="title-md">Cell Biology</span>
+                <span class="font-mono text-mono-sm text-studio-muted" data-design-text-token="mono-sm">24 slides · 2h ago</span>
+              </div>
+              <span class="material-symbols-outlined text-title-md text-studio-ink shrink-0" aria-hidden="true">arrow_outward</span>
+            </div>
+          </button>
+
+          <!-- Deck 2 -->
+          <button type="button" data-deck="arch" class="deck-card h-full text-left bg-studio-card border border-studio-border rounded-lg p-md flex flex-col justify-between gap-md transition-colors hover:border-studio-ink">
+            <div class="rounded-md bg-studio-well text-studio-ink p-md aspect-video w-full flex flex-col justify-between border border-studio-border">
+              <div class="flex items-center justify-between">
+                <span class="font-mono text-mono-sm text-studio-cobalt" data-design-text-token="mono-sm">ARCH 204</span>
+                <span class="material-symbols-outlined text-body-lg text-studio-cobalt" aria-hidden="true">architecture</span>
+              </div>
+              <span class="font-editorial text-title-xl text-studio-ink" data-design-text-token="title-xl">Bauhaus &amp; Form</span>
+            </div>
+            <div class="flex items-center justify-between gap-sm w-full">
+              <div class="flex flex-col min-w-0">
+                <span class="font-ui text-title-md text-studio-ink" data-design-text-token="title-md">Modernist Architecture</span>
+                <span class="font-mono text-mono-sm text-studio-muted" data-design-text-token="mono-sm">38 slides · Yesterday</span>
+              </div>
+              <span class="material-symbols-outlined text-title-md text-studio-muted shrink-0" aria-hidden="true">arrow_outward</span>
+            </div>
+          </button>
+
+          <!-- Deck 3 -->
+          <button type="button" data-deck="math" class="deck-card h-full text-left bg-studio-card border border-studio-border rounded-lg p-md flex flex-col justify-between gap-md transition-colors hover:border-studio-ink">
+            <div class="rounded-md bg-studio-emerald-surface text-studio-on-accent p-md aspect-video w-full flex flex-col justify-between">
+              <div class="flex items-center justify-between">
+                <span class="font-mono text-mono-sm text-studio-on-accent" data-design-text-token="mono-sm">MATH 301</span>
+                <span class="material-symbols-outlined text-body-lg text-studio-on-accent" aria-hidden="true">functions</span>
+              </div>
+              <span class="font-editorial text-title-xl text-studio-on-accent" data-design-text-token="title-xl">Vector Fields</span>
+            </div>
+            <div class="flex items-center justify-between gap-sm w-full">
+              <div class="flex flex-col min-w-0">
+                <span class="font-ui text-title-md text-studio-ink" data-design-text-token="title-md">Calculus III</span>
+                <span class="font-mono text-mono-sm text-studio-muted" data-design-text-token="mono-sm">19 slides · Dec 14</span>
+              </div>
+              <span class="material-symbols-outlined text-title-md text-studio-muted shrink-0" aria-hidden="true">arrow_outward</span>
+            </div>
+          </button>
+
+        </div>
+      </section>
+
+    </main>
+
+  </div>
+
+  <script>
+    (function () {
+      var decks = {
+        bio: {
+          course: 'BIO 101',
+          slides: '01 / 24 SLIDES',
+          tag: 'LECTURE 04',
+          title: 'Mitosis & Cell Division',
+          sub: 'Prophase through cytokinesis in eukaryotic cells',
+          file: 'Cell Biology — Mitosis & Meiosis.html',
+          path: '~/Lectures/Bio-101/index.html'
+        },
+        arch: {
+          course: 'ARCH 204',
+          slides: '01 / 38 SLIDES',
+          tag: 'SEMINAR 09',
+          title: 'Bauhaus & Structural Form',
+          sub: '1920–1960 steel, glass, and spatial proportion',
+          file: 'Modernist Architecture — 1920–1960.html',
+          path: '~/Courses/Arch-204/slides.html'
+        },
+        math: {
+          course: 'MATH 301',
+          slides: '01 / 19 SLIDES',
+          tag: 'MODULE 07',
+          title: 'Vector Fields & Curl',
+          sub: 'Visualizing divergence and surface integrals',
+          file: 'Calculus III — Vector Fields.html',
+          path: '~/Math/Calc-301/deck.html'
+        }
+      };
+
+      var cards = document.querySelectorAll('.deck-card');
+      cards.forEach(function (card) {
+        card.addEventListener('click', function () {
+          var key = card.getAttribute('data-deck');
+          var d = decks[key];
+          if (!d) return;
+
+          document.getElementById('preview-course').textContent = d.course;
+          document.getElementById('preview-slides').textContent = d.slides;
+          document.getElementById('preview-tag').textContent = d.tag;
+          document.getElementById('preview-slide-title').textContent = d.title;
+          document.getElementById('preview-slide-sub').textContent = d.sub;
+          document.getElementById('preview-file').textContent = d.file;
+          document.getElementById('preview-path').textContent = d.path;
+
+          cards.forEach(function (c) {
+            c.classList.remove('border-2', 'border-studio-ink');
+            c.classList.add('border', 'border-studio-border');
+          });
+          card.classList.remove('border', 'border-studio-border');
+          card.classList.add('border-2', 'border-studio-ink');
+        });
+      });
+
+      var dropzone = document.getElementById('studio-dropzone');
+      if (dropzone) {
+        ['dragenter', 'dragover'].forEach(function (evt) {
+          dropzone.addEventListener(evt, function (e) {
+            e.preventDefault();
+            dropzone.classList.add('border-studio-accent-text', 'bg-studio-well');
+          });
+        });
+        ['dragleave', 'drop'].forEach(function (evt) {
+          dropzone.addEventListener(evt, function (e) {
+            e.preventDefault();
+            dropzone.classList.remove('border-studio-accent-text', 'bg-studio-well');
+          });
+        });
+      }
+      var lightBtn = document.getElementById('theme-light-btn');
+      var darkBtn = document.getElementById('theme-dark-btn');
+
+      function setTheme(mode) {
+        var isDark = mode === 'dark';
+        document.documentElement.classList.toggle('dark', isDark);
+        if (lightBtn && darkBtn) {
+          lightBtn.setAttribute('aria-pressed', String(!isDark));
+          darkBtn.setAttribute('aria-pressed', String(isDark));
+          if (isDark) {
+            darkBtn.classList.add('bg-studio-card', 'text-studio-ink');
+            darkBtn.classList.remove('text-studio-muted');
+            lightBtn.classList.remove('bg-studio-card', 'text-studio-ink');
+            lightBtn.classList.add('text-studio-muted');
+          } else {
+            lightBtn.classList.add('bg-studio-card', 'text-studio-ink');
+            lightBtn.classList.remove('text-studio-muted');
+            darkBtn.classList.remove('bg-studio-card', 'text-studio-ink');
+            darkBtn.classList.add('text-studio-muted');
+          }
+        }
+      }
+
+      if (lightBtn) lightBtn.addEventListener('click', function () { setTheme('light'); });
+      if (darkBtn) darkBtn.addEventListener('click', function () { setTheme('dark'); });
+    })();
+  </script>
+
+
+</body></html>

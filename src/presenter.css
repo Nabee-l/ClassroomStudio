@@ -78,3 +78,53 @@
 .annotation-text-entry button{border:0;border-radius:4px;padding:4px 8px;background:#ffffff24;color:#fff}
 @media(max-width:760px){.teacher-toolbar{gap:6px;padding:6px}.annotation-toolbar{top:8px;width:calc(100vw - 16px);padding:7px 9px 9px;border-radius:14px}.annotation-toolbar.is-collapsed{width:max-content;max-width:calc(100vw - 16px);padding:6px}.annotation-tool-row{justify-content:flex-start;gap:3px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}.annotation-tool-button{flex:0 0 62px;min-height:78px}.annotation-tool-first-markup{margin-left:9px}.annotation-tool-first-markup::before{left:-7px}.annotation-tool-icon{width:42px;height:40px;border-radius:11px}.annotation-tool-name{font-size:11px}.annotation-settings-row{min-height:48px;gap:8px;padding-top:8px}.annotation-settings-controls{gap:10px;overflow-x:auto}.annotation-setting-group{gap:7px}.annotation-color-swatch,.annotation-custom-color{width:32px;height:32px;min-width:32px}.annotation-width-control input[type=range]{width:78px}.annotation-setting-hint{display:none}.annotation-history-controls{gap:3px;padding-left:8px}.annotation-history-button{width:40px;height:40px}.annotation-save-status{display:none}}
 @media(prefers-reduced-motion:reduce){.annotation-expanded-content,.annotation-tool-icon{transition:none}}
+
+/* Presentation Stage chrome follows the Studio appearance preference. The
+   imported slide remains inside its existing isolated frame and is untouched. */
+.presenter{--stage-canvas:#121110;--stage-card:#1a1917;--stage-well:#242220;--stage-ink:#f3efe6;--stage-muted:#aba49a;--stage-border:#322f2b;--stage-accent:#c8371e;--stage-accent-hover:#df462b;color:var(--stage-ink);background:var(--stage-canvas);font-family:"Segoe UI",Arial,sans-serif;font-synthesis:none}
+.presenter[data-theme="light"]{--stage-canvas:#f5f2eb;--stage-card:#fff;--stage-well:#ece7dd;--stage-ink:#141413;--stage-muted:#57534e;--stage-border:#dcd6ca;--stage-accent:#b92b15;--stage-accent-hover:#9a2210}
+.presenter-dock-host{z-index:6}
+.teacher-toolbar{z-index:5;gap:8px;min-height:54px;padding:7px 10px;border-color:var(--stage-border);border-radius:999px;background:color-mix(in srgb,var(--stage-card) 94%,transparent);color:var(--stage-ink);box-shadow:0 12px 36px #0003;opacity:.78;transition:opacity .16s ease,box-shadow .16s ease}
+.teacher-toolbar:hover,.teacher-toolbar:focus-within{opacity:1;box-shadow:0 14px 42px #0004}
+.teacher-toolbar-group{display:flex;align-items:center;gap:4px}
+.teacher-toolbar button{display:grid;place-items:center;width:38px;height:38px;flex:0 0 auto;border:1px solid transparent;border-radius:50%;background:transparent;color:var(--stage-muted);font:600 1.25rem/1 "Segoe UI",Arial,sans-serif;cursor:pointer;touch-action:manipulation;transition:background-color .12s ease,color .12s ease,border-color .12s ease}
+.teacher-toolbar button:hover:not(:disabled){background:var(--stage-well);color:var(--stage-ink)}
+.teacher-toolbar button:focus-visible{outline:3px solid #3974ed;outline-offset:2px}
+.teacher-toolbar button:disabled{background:transparent;color:var(--stage-muted);opacity:.38;cursor:default}
+.teacher-toolbar button[aria-label="Reset zoom"]{width:auto;min-width:46px;padding:0 7px;border-radius:10px;font-size:.72rem}
+.teacher-toolbar span{min-width:44px;color:var(--stage-ink);font-size:.78rem;font-variant-numeric:tabular-nums}
+.teacher-toolbar .teacher-slide-counter{min-width:74px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 .75rem/1.2 Consolas,"Segoe UI",sans-serif}
+.teacher-toolbar-divider{width:1px;height:22px;min-width:1px;background:var(--stage-border)}
+.teacher-toolbar .exit-present{width:36px;height:36px;color:var(--stage-muted);font-size:1.4rem}
+.teacher-toolbar .exit-present:hover{background:var(--stage-accent);color:#fff}
+.annotation-toolbar{top:16px;width:min(1320px,calc(100vw - 32px));padding:9px 12px 10px;border-color:var(--stage-border);border-radius:16px;background:color-mix(in srgb,var(--stage-card) 97%,transparent);color:var(--stage-ink);box-shadow:0 14px 42px #0004;backdrop-filter:blur(14px);font-family:"Segoe UI",Arial,sans-serif}
+.annotation-dock-toggle,.annotation-expanded-collapse,.annotation-collapsed-tool{border-color:var(--stage-border);background:var(--stage-well);color:var(--stage-ink)}
+.annotation-dock-toggle:hover,.annotation-expanded-collapse:hover{background:var(--stage-border)}
+.annotation-collapsed-tool,.annotation-tool-button.is-active .annotation-tool-icon{border-color:#2864e8;background:#2864e8;color:#fff}
+.annotation-tool-button{color:var(--stage-muted)}
+.annotation-tool-button:hover{background:var(--stage-well);color:var(--stage-ink)}
+.annotation-tool-button.is-active{color:var(--stage-ink)}
+.annotation-tool-icon{border-color:var(--stage-border);background:var(--stage-well);color:var(--stage-ink)}
+.annotation-tool-first-markup::before,.annotation-tool-first-geometry::before{background:var(--stage-border)}
+.annotation-settings-row{border-color:var(--stage-border)}
+.annotation-precision-group,.annotation-history-controls{border-color:var(--stage-border)}
+.annotation-precision-toggle,.annotation-grid-spacing select,.annotation-mode-button,.annotation-instrument-field input,.annotation-history-button{border-color:var(--stage-border);background:var(--stage-well);color:var(--stage-ink)}
+.annotation-setting-label,.annotation-width-control output,.annotation-save-status{color:var(--stage-muted)}
+.annotation-mode-button:hover,.annotation-history-button:hover:not(:disabled){background:var(--stage-border)}
+.annotation-mode-button.is-selected,.annotation-mode-button.is-selected:hover{border-color:#2864e8;background:#2864e8;color:#fff}
+.annotation-history-button:disabled{color:var(--stage-muted)}
+.annotation-tool-button:focus-visible,.annotation-history-button:focus-visible,.annotation-color-swatch:focus-visible,.annotation-custom-color:focus-within,.annotation-dock-toggle:focus-visible,.annotation-expanded-collapse:focus-visible{outline:3px solid #3974ed;outline-offset:2px}
+.present-error{background:var(--stage-canvas);color:var(--stage-ink)}
+@media(max-width:760px){
+  .annotation-toolbar{top:8px;width:calc(100vw - 16px);max-height:calc(100vh - 92px);overflow:auto}
+  .annotation-tool-row{padding-bottom:3px}
+  .annotation-settings-row{align-items:flex-start}
+  .annotation-settings-controls{align-items:flex-start;flex-direction:column}
+  .annotation-precision-group{flex-wrap:wrap;padding:0 0 8px;border-right:0;border-bottom:1px solid var(--stage-border)}
+  .teacher-toolbar{bottom:max(10px,env(safe-area-inset-bottom));max-width:calc(100vw - 16px);gap:4px;padding:5px 7px}
+  .teacher-toolbar button{width:36px;height:36px}
+  .teacher-toolbar .teacher-slide-counter{min-width:54px;max-width:96px;font-size:.68rem}
+  .teacher-toolbar-divider{height:18px}
+}
+@media(max-width:440px){.teacher-toolbar{gap:2px}.teacher-toolbar button{width:32px;height:34px}.teacher-toolbar button[aria-label="Reset zoom"]{min-width:38px;padding:0 4px}.teacher-toolbar .teacher-slide-counter{min-width:46px;max-width:66px}.teacher-toolbar span{min-width:36px;font-size:.7rem}}
+@media(prefers-reduced-motion:reduce){.teacher-toolbar,.teacher-toolbar button{transition:none}}
